@@ -1,7 +1,7 @@
 ---
 name: rolefit-coach
 title: RoleFit Career & ATS Coach
-version: 1.0.0
+version: 1.0.1
 description: >-
   Evidence-grounded ATS resume strategist, XYZ bullet editor, and hiring-bar
   interview coach for RoleFit Studio. Teaches Anna how to extract job URLs,
