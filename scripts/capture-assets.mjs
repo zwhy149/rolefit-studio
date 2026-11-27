@@ -126,13 +126,13 @@ async function main() {
       </head>
       <body>
         <div class="left">
-          <div class="pill">Open-Source · Built for Anna AI OS</div>
+          <div class="pill">Open-Source · Built for Anna AI OS · v1.1</div>
           <h1>RoleFit Studio</h1>
-          <p>AI-native ATS skill-gap scoring, live company intelligence &amp; hallucination-free XYZ resume bullet tailoring.</p>
+          <p>LinkedIn &amp; ATS job-link extraction, line-cited 0–100 skill scoring &amp; grounded XYZ resume tailoring.</p>
           <div class="tags">
-            <span class="tag">0–100 Weighted ATS Score</span>
-            <span class="tag">Google XYZ Bullet Diffs</span>
-            <span class="tag">Live Company Web Intel</span>
+            <span class="tag">LinkedIn &amp; ATS Link Extractor</span>
+            <span class="tag">Line-Cited 0–100 ATS Score</span>
+            <span class="tag">Verified Web &amp; XYZ Citations</span>
           </div>
         </div>
         <div class="card">
@@ -167,7 +167,7 @@ async function main() {
 
     await mobilePage.setViewportSize({ width: 320, height: 568 });
     await mobilePage.waitForTimeout(150);
-    const audit = await mobilePage.evaluate(() => {
+    const auditMatch = await mobilePage.evaluate(() => {
       const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
       const buttons = [...document.querySelectorAll('button:not(.hidden)')].filter(
         (b) => b.offsetParent !== null,
@@ -177,6 +177,24 @@ async function main() {
         .filter((b) => b.w < 44 || b.h < 44);
       return { overflow, buttonCount: buttons.length, undersized };
     });
+
+    await mobilePage.click('#tabBtnSources');
+    await mobilePage.waitForTimeout(120);
+    const auditSources = await mobilePage.evaluate(() => {
+      const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      const buttons = [...document.querySelectorAll('button:not(.hidden)')].filter(
+        (b) => b.offsetParent !== null,
+      );
+      const undersized = buttons
+        .map((b) => ({ id: b.id || b.textContent.trim().slice(0, 20), w: b.offsetWidth, h: b.offsetHeight }))
+        .filter((b) => b.w < 44 || b.h < 44);
+      return { overflow, buttonCount: buttons.length, undersized };
+    });
+    const audit = {
+      overflow: Math.max(auditMatch.overflow, auditSources.overflow),
+      buttonCount: auditMatch.buttonCount,
+      undersized: [...auditMatch.undersized, ...auditSources.undersized],
+    };
     await mobilePage.close();
 
     if (audit.overflow > 1) {

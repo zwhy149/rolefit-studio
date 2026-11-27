@@ -30,8 +30,9 @@ const COMPILED_SKILLS = SKILL_CATALOG.map((item) => ({
 }));
 
 export function detectSkills(text) {
-  const normalized = String(text || '');
+  const normalized = String(text || '').replace(/\r\n/g, '\n');
   if (!normalized.trim()) return [];
+  const rawLines = normalized.split('\n');
   const found = [];
   for (const skill of COMPILED_SKILLS) {
     let matchedAlias = null;
@@ -42,11 +43,18 @@ export function detectSkills(text) {
       }
     }
     if (matchedAlias) {
+      const hitLines = [];
+      for (let i = 0; i < rawLines.length && hitLines.length < 4; i++) {
+        if (skill.matchers.some((m) => m.regex.test(rawLines[i]))) {
+          hitLines.push(i + 1);
+        }
+      }
       found.push({
         id: skill.id,
         label: skill.label,
         category: skill.category,
         matchedAs: matchedAlias,
+        lines: hitLines,
       });
     }
   }
@@ -115,13 +123,14 @@ export function extractDynamicKeywords(jdText, existingSkillLabels = [], limit =
 
 export function parseJobPosting(jdText, overrides = {}) {
   const text = String(jdText || '').replace(/\r\n/g, '\n').trim();
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const rawLines = text.split('\n');
+  const lines = rawLines.map((l) => l.trim()).filter(Boolean);
 
   let inferredTitle = overrides.roleTitle || '';
   let inferredCompany = overrides.company || '';
 
   if (!inferredTitle && lines.length > 0) {
-    const first = lines[0].replace(/^#+\s*/, '');
+    const first = lines[0].replace(/^#+\s*/, '').replace(/^\*\*|\*\*$/g, '');
     if (first.includes(' at ')) {
       const [t, c] = first.split(/\s+at\s+/i);
       inferredTitle = t.trim();
@@ -160,33 +169,58 @@ export function parseJobPosting(jdText, overrides = {}) {
   else if (/\bhybrid\b/i.test(text)) workMode = 'Hybrid';
   else if (/\bon-?site\b|\bin-office\b/i.test(text)) workMode = 'On-site';
 
-  // Segment lines into Must-Have vs Nice-to-Have buckets
+  // Segment lines into Must-Have vs Nice-to-Have buckets while preserving 1-indexed JD line positions
   let bucket = 'must';
   const mustLines = [];
   const preferredLines = [];
 
-  for (const line of lines) {
-    const cleanHeader = line.replace(/^#+\s*/, '').replace(/:$/, '').trim();
-    if (/^(nice\s+to\s+have|preferred(\s+qualifications)?|bonus(\s+points)?|pluses|desired|what\s+sets\s+you\s+apart)/i.test(cleanHeader)) {
-      bucket = 'preferred';
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i].trim();
+    if (!line) {
+      mustLines.push('');
+      preferredLines.push('');
       continue;
     }
-    if (/^(requirements|required(\s+qualifications)?|must\s+have|what\s+you('ll)?\s+bring|minimum\s+qualifications|responsibilities|what\s+you('ll)?\s+do|about\s+the\s+role)/i.test(cleanHeader)) {
+    const cleanHeader = line
+      .replace(/^#+\s*/, '')
+      .replace(/^\*\*|\*\*$/g, '')
+      .replace(/:$/, '')
+      .trim();
+    if (/^(nice\s+to\s+have|preferred(\s+qualifications)?|bonus(\s+points)?|pluses|desired|what\s+sets\s+you\s+apart)/i.test(cleanHeader)) {
+      bucket = 'preferred';
+      mustLines.push('');
+      preferredLines.push('');
+      continue;
+    }
+    if (/^(requirements|required(\s+qualifications)?|must\s+have|what\s+you('ll)?\s+bring|what\s+we\s+look\s+for|minimum\s+qualifications|responsibilities|what\s+you('ll)?\s+do|about\s+the\s+role)/i.test(cleanHeader)) {
       bucket = 'must';
+      mustLines.push('');
+      preferredLines.push('');
       continue;
     }
     if (/nice\s+to\s+have|preferred|bonus\s+if|plus\s+if/i.test(line)) {
+      mustLines.push('');
       preferredLines.push(line);
     } else if (bucket === 'preferred') {
+      mustLines.push('');
       preferredLines.push(line);
     } else {
       mustLines.push(line);
+      preferredLines.push('');
     }
   }
 
-  const mustSkills = detectSkills(mustLines.join('\n'));
+  const mustSkills = detectSkills(mustLines.join('\n')).map((s) => ({
+    ...s,
+    jdLines: s.lines,
+  }));
   const mustIds = new Set(mustSkills.map((s) => s.id));
-  const preferredSkills = detectSkills(preferredLines.join('\n')).filter((s) => !mustIds.has(s.id));
+  const preferredSkills = detectSkills(preferredLines.join('\n'))
+    .filter((s) => !mustIds.has(s.id))
+    .map((s) => ({
+      ...s,
+      jdLines: s.lines,
+    }));
 
   const allLabels = [...mustSkills, ...preferredSkills].map((s) => s.label);
   const dynamicTerms = extractDynamicKeywords(text, allLabels, 8);
@@ -380,14 +414,29 @@ export function analyzeMatch({ resumeText, jdText, roleTitle, company }) {
   const jd = parseJobPosting(jdText, { roleTitle, company });
   const resume = parseResume(resumeText);
 
+  const resumeSkillMap = new Map(resume.skills.map((s) => [s.id, s]));
   const resumeSkillIds = new Set(resume.skills.map((s) => s.id));
   const resumeLower = String(resumeText || '').toLowerCase();
 
-  const matchedMustHave = jd.mustHaveSkills.filter((s) => resumeSkillIds.has(s.id));
-  const missingMustHave = jd.mustHaveSkills.filter((s) => !resumeSkillIds.has(s.id));
+  const enrichMatched = (s) => {
+    const rSkill = resumeSkillMap.get(s.id);
+    return {
+      ...s,
+      jdLines: s.jdLines || s.lines || [],
+      resumeLines: rSkill?.lines || [],
+      resumeMatchedAs: rSkill?.matchedAs || s.label,
+    };
+  };
 
-  const matchedPreferred = jd.preferredSkills.filter((s) => resumeSkillIds.has(s.id));
-  const missingPreferred = jd.preferredSkills.filter((s) => !resumeSkillIds.has(s.id));
+  const matchedMustHave = jd.mustHaveSkills.filter((s) => resumeSkillIds.has(s.id)).map(enrichMatched);
+  const missingMustHave = jd.mustHaveSkills
+    .filter((s) => !resumeSkillIds.has(s.id))
+    .map((s) => ({ ...s, jdLines: s.jdLines || s.lines || [] }));
+
+  const matchedPreferred = jd.preferredSkills.filter((s) => resumeSkillIds.has(s.id)).map(enrichMatched);
+  const missingPreferred = jd.preferredSkills
+    .filter((s) => !resumeSkillIds.has(s.id))
+    .map((s) => ({ ...s, jdLines: s.jdLines || s.lines || [] }));
 
   const matchedDynamic = jd.dynamicTerms.filter((term) => resumeLower.includes(term.toLowerCase()));
   const missingDynamic = jd.dynamicTerms.filter((term) => !resumeLower.includes(term.toLowerCase()));
@@ -545,6 +594,21 @@ export function analyzeMatch({ resumeText, jdText, roleTitle, company }) {
     bulletAudits,
     weakestBullets: [...bulletAudits].sort((a, b) => a.score - b.score).slice(0, 5),
     topPriorities,
+    methodology: {
+      engineVersion: '1.0.6',
+      taxonomySkillsCount: SKILL_CATALOG.length,
+      weights: {
+        hardSkills: 45,
+        mustHaveAlignment: 25,
+        impactQuantification: 20,
+        atsReadiness: 10,
+      },
+      standards: [
+        'Google XYZ Resume Formula (Laszlo Bock, Work Rules!): Accomplished [X] as measured by [Y], by doing [Z].',
+        `Open deterministic skill taxonomy (${SKILL_CATALOG.length} canonical skills + boundary-safe alias regexes in src/core/taxonomy.js).`,
+        'Single-column ATS section & seniority parser alignment (Greenhouse, Lever, Ashby, Workday standard headings).',
+      ],
+    },
   };
 }
 

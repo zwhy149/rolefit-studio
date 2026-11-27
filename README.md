@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>AI-Native ATS Resume &amp; Job-Match Studio — Deterministic Skill-Gap Scoring, Live Company Intel &amp; Grounded XYZ Bullet Tailoring</strong>
+  <strong>AI-Native ATS Resume &amp; Job-Match Studio — Multi-Board Job Link Extraction, Line-Cited Skill Scoring &amp; Grounded XYZ Bullet Tailoring</strong>
 </p>
 
 <p align="center">
@@ -16,32 +16,38 @@
 
 ---
 
-**RoleFit Studio** is an open-source, privacy-first career workbench built for modern job seekers, engineers, product managers, and GTM operators. Instead of paying $49/month for black-box ATS scanners or pasting your resume into generic chatbots that hallucinate fake employers and numbers, RoleFit Studio combines a **deterministic zero-dependency ATS & Google-XYZ scoring engine** with **Anna AI OS's Host LLM, live Web Search, and Persistent Storage** — requiring **zero API keys** and **zero backend setup**.
+**RoleFit Studio** is an open-source, privacy-first career workbench built for job seekers, engineers, product managers, and GTM operators. Instead of black-box ATS scanners or generic chatbots that hallucinate fake employers and numbers, RoleFit Studio combines a **deterministic, line-cited ATS & Google-XYZ scoring engine** with **Anna AI OS's Cloud Executa runtime, Host LLM, live Web Search, and Persistent Storage** — requiring **zero API keys** and **zero backend setup**.
 
 ![Desktop Screenshot](./docs/assets/app-desktop-en.png)
 
-## Why RoleFit Studio?
+## Key Capabilities
 
-1. **Transparent Weighted ATS Match Score (`0–100`)**
-   - **Hard Skills & Tech Stack (`45%`)**: Canonical skill taxonomy with alias normalization (`k8s` ↔ `Kubernetes`, `postgres` ↔ `PostgreSQL`, `nextjs` ↔ `Next.js`, `PLG`, `RAG`, `CI/CD`, `A/B Testing`, etc.) plus dynamic domain keyword extraction.
-   - **Must-Have vs. Nice-to-Have Separation (`25%`)**: Parses JD structure so missing a core requirement weighs `2.2×` more than a bonus skill.
-   - **Google XYZ Bullet Quantification (`20%`)**: Audits every experience bullet on *Accomplished [X] as measured by [Y], by doing [Z]* — catching weak passive openers (`"Responsible for"`, `"Worked on"`), missing metrics, clichés, and run-on length.
-   - **ATS Structural & Seniority Readiness (`10%`)**: Verifies parser-safe headings (`Summary`, `Experience`, `Skills`, `Education`), contact completeness, and years-of-experience alignment.
+1. **Resilient LinkedIn & Multi-Board Job Link Extraction (`extract_job_posting` + `anna.web.*`)**
+   - Extracts structured job title, company, location, and clean Markdown JDs from **LinkedIn** (`/jobs/view/...`, `/jobs/collections/?currentJobId=...`, `/jobs/search/?currentJobId=...`, `/jobs/search`), **Greenhouse**, **Lever**, **Ashby**, **Workday**, and company career pages using a 3-tier waterfall (Cloud Executa public guest/JSON-LD APIs → `anna.web.fetch` → `anna.web.search` grounded fallback) with automatic login-wall rejection and canonical source receipts.
 
-2. **Hallucination-Free AI Bullet Diffs (`anna.llm.complete`)**
-   - Proposes side-by-side bullet upgrades grounded strictly in your existing resume. Whenever a metric isn't present in your draft, RoleFit inserts explicit `[X%]` or `[N users]` slots rather than fabricating numbers. Click **✓ Apply Rewrite to Resume** to patch the exact line and watch your ATS score update live.
+2. **Line-Cited Weighted ATS Match Score (`0–100`)**
+   - **Hard Skills & Tech Stack (`45%`)**: Open 65+ canonical skill taxonomy (`src/core/taxonomy.js`) with boundary-safe alias normalization (`k8s` ↔ `Kubernetes`, `postgres` ↔ `PostgreSQL`, `nextjs` ↔ `Next.js`, `PLG`, `RAG`, `CI/CD`, etc.), displaying exact `Resume L# ↔ JD L#` line citations on every matched or missing skill.
+   - **Must-Have vs. Nice-to-Have Separation (`25%`)**: Segments JD sections so core requirements carry `2.2×` weight over bonus differentiators.
+   - **Google XYZ Bullet Quantification (`20%`)**: Audits every experience bullet against Laszlo Bock's published Google XYZ standard (*Accomplished [X] as measured by [Y], by doing [Z]*).
+   - **ATS Structural & Seniority Readiness (`10%`)**: Checks parser-safe headings (`Summary`, `Experience`, `Skills`, `Education`), contact completeness, and years-of-experience alignment.
 
-3. **Live Job URL Fetch & Company Intelligence (`anna.web.fetch` + `anna.web.search`)**
-   - Paste any public job URL to extract clean JD text, then click **Run Live Company Intel** to research recent product launches, engineering/product culture, and 3 high-signal reverse-interview questions to ask your interviewer.
+3. **Hallucination-Free AI Bullet Diffs (`anna.llm.complete`)**
+   - Proposes side-by-side bullet upgrades anchored to exact `Resume L#` lines. Whenever a metric is missing from your draft, RoleFit inserts explicit `[X%]` or `[N users]` verification slots rather than inventing numbers.
 
-4. **Hiring Manager Outreach & Interview Rubric**
-   - Generates `<110-word` non-cringe Hiring Manager Cold DMs, Cover Hooks, and 5 tailored interview questions mapped to specific story anchors on your resume.
+4. **Cited Live Company Intelligence (`anna.web.search`)**
+   - Researches recent product launches, engineering/product culture, and reverse-interview questions with inline `[1]`, `[2]` markers linked to clickable domain/URL citation cards (and explicitly badges JD-only inference when offline).
 
-5. **Dual Runtime: Standalone Web + Native Anna AI OS App**
-   - Works 100% offline in any browser (`localStorage`), AND ships as a full Schema-4 **Anna AI OS App** bundling:
-     - `rolefit-engine` — cross-platform Node.js JSON-RPC 2.0 stdio Executa tool (`analyze_match`, `parse_job_posting`, `audit_bullets`, `export_ats_resume`).
-     - `rolefit-coach` — declarative `SKILL.md` for `#rolefit-studio` chat orchestration (`open_app_view` / `update_app_view`).
-     - Desktop + Mobile responsive UI (`320px` safe-area & `44×44` touch-target compliant).
+5. **Data Sources, Citations & Verification (`Sources & Info` Tab)**
+   - Built-in **Sources & Info** audit view and live input provenance badges clearly distinguish synthetic demo benchmarks from verified URL extractions and private user resumes, logging every external citation URL, extraction method, and UTC verification timestamp.
+
+## Data Sources & Verification Summary
+
+| Data Layer | How Provided | How Cited & Verified |
+| --- | --- | --- |
+| **Target Job Posting** | Direct paste or live URL extraction (LinkedIn, Greenhouse, Lever, Ashby, Workday, JSON-LD) | Verified against authwall/empty-page guards; displays canonical URL, pipeline method, character count & UTC timestamp |
+| **Candidate Resume** | User paste or `.md`/`.txt` local file import (demo presets badged `DEMO BENCHMARK`) | Private to `anna.storage.*` / `localStorage`; every matched skill & bullet audit cites 1-indexed `Resume L#` |
+| **Skill & XYZ Rubric** | Open-source `src/core/taxonomy.js` (65+ canonical skills) + Laszlo Bock Google XYZ formula | Deterministic boundary regexes; inspectable `45% / 25% / 20% / 10%` formula with zero hidden datasets |
+| **Company Web Intel** | Live public web queries via `anna.web.search` + `anna.llm.complete` | Numbered `[1]`, `[2]` clickable URL & domain cards; falls back to labeled *JD-Only Structural Analysis* when offline |
 
 ## Quickstart (Standalone Local Mode)
 
@@ -63,9 +69,9 @@ npm test
 
 ```bash
 # Validate manifest, UI bundle & strict Host API surface
-anna-app validate --strict --cwd anna-app
+npm run validate:anna
 
-# Smoke-test the bundled stdio Executa plugin
+# Smoke-test the bundled stdio Executa plugin (v1.0.6, 5 tools)
 cd anna-app/executas/rolefit-engine
 anna-app executa dev --describe
 anna-app executa dev --health
@@ -79,26 +85,27 @@ anna-app dev
 
 ```text
 rolefit-studio/
-├── index.html                 # Standalone web entry
+├── index.html                 # Standalone web entry (6-tab workbench + provenance bar)
 ├── src/
-│   ├── core/                  # Zero-dependency ATS & XYZ engine (shared with Executa)
-│   │   ├── taxonomy.js        # Canonical skills, aliases, action verbs & clichés
-│   │   ├── analyzer.js        # JD parser, resume parser, XYZ bullet linter & scorer
-│   │   ├── exporter.js        # ATS-safe Markdown, plain text & scorecard formatters
-│   │   └── presets.js         # 3 one-click global career presets (SWE, PM, PMM)
-│   ├── anna-bridge.js         # Anna App SDK connector + standalone local fallback
-│   ├── app.js                 # Interactive 5-tab workbench UI
-│   └── style.css              # Light/Dark responsive styles (320px+ mobile ready)
+│   ├── core/                  # Zero-dependency ATS, URL extractor & XYZ engine
+│   │   ├── taxonomy.js        # 65+ canonical skills, aliases, action verbs & clichés
+│   │   ├── extractor.js       # LinkedIn/Greenhouse/Lever/JSON-LD URL normalizer & parser
+│   │   ├── analyzer.js        # Line-cited JD/resume parser, XYZ linter & weighted scorer
+│   │   ├── exporter.js        # Cited ATS-safe Markdown, plain text & scorecard formatters
+│   │   └── presets.js         # 3 labeled synthetic benchmark presets (SWE, PM, PMM)
+│   ├── anna-bridge.js         # Anna App SDK connector + 3-tier URL extraction waterfall
+│   ├── app.js                 # Interactive 6-tab workbench & provenance UI
+│   └── style.css              # Light/Dark responsive styles (320px+ & 44px touch ready)
 ├── anna-app/
-│   ├── app.json               # Marketplace listing metadata & bundled executas
+│   ├── app.json               # Marketplace listing metadata & verification disclosure
 │   ├── manifest.json          # Schema-4 Anna App manifest (desktop + mobile)
 │   └── executas/
-│       ├── rolefit-engine/    # Cross-platform Node.js JSON-RPC 2.0 Executa Tool
+│       ├── rolefit-engine/    # Cross-platform Node.js JSON-RPC 2.0 Executa Tool (v1.0.6)
 │       └── rolefit-coach/     # Declarative SKILL.md for Anna Chat #mentions
 ├── scripts/
-│   └── build-anna-app.mjs     # Syncs Vite bundle + builds POSIX tar.gz & Win zip
+│   └── build-anna-app.mjs     # Syncs Vite bundle + builds reproducible POSIX tar.gz & Win zip
 └── tests/
-    └── core.test.mjs          # Unit + Executa stdio JSON-RPC integration tests
+    └── core.test.mjs          # Unit + URL extractor + Executa stdio JSON-RPC tests
 ```
 
 ## License

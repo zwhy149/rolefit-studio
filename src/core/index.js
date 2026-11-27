@@ -17,6 +17,19 @@ export {
 } from './analyzer.js';
 
 export {
+  decodeHtmlEntities,
+  stripHtmlInline,
+  htmlToCleanJobMarkdown,
+  extractBalancedElementByClass,
+  extractLinkedInJobId,
+  normalizeJobUrl,
+  isAuthWallOrInvalidJobContent,
+  extractJsonLdJobPosting,
+  parseLinkedInGuestHtml,
+  parseJobPayload,
+} from './extractor.js';
+
+export {
   exportAtsResume,
   buildScorecardMarkdown,
 } from './exporter.js';

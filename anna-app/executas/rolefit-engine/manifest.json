@@ -1,8 +1,8 @@
 {
   "name": "rolefit-engine",
   "display_name": "RoleFit ATS & XYZ Resume Engine",
-  "version": "1.0.5",
-  "description": "Deterministic ATS skill-gap scoring, must-have vs nice-to-have JD parsing, Google XYZ formula resume bullet diagnostics, and parser-safe ATS export.",
+  "version": "1.0.6",
+  "description": "Deterministic ATS skill-gap scoring with line-level citations, multi-board job URL extraction (LinkedIn, Greenhouse, Lever, Ashby, Workday), Google XYZ bullet diagnostics, and parser-safe ATS export.",
   "author": "zwhy149",
   "homepage": "https://github.com/zwhy149/rolefit-studio",
   "icon": "💼",
@@ -19,7 +19,7 @@
   "tools": [
     {
       "name": "analyze_match",
-      "description": "Score a candidate resume against a target job description (0-100), returning weighted ATS sub-scores, matched/missing must-have and preferred skills, XYZ bullet audits, and priority actions.",
+      "description": "Score a candidate resume against a target job description (0-100), returning weighted ATS sub-scores, line-cited matched/missing must-have and preferred skills, XYZ bullet audits, and priority actions.",
       "parameters": [
         {
           "name": "resumeText",
@@ -49,6 +49,20 @@
         }
       ],
       "timeout": 60,
+      "streaming": false
+    },
+    {
+      "name": "extract_job_posting",
+      "description": "Extract clean structured job title, company, location, JD markdown, and provenance metadata from a LinkedIn (/jobs/view, ?currentJobId=, /jobs/search), Greenhouse, Lever, Ashby, Workday, or company career URL.",
+      "parameters": [
+        {
+          "name": "url",
+          "type": "string",
+          "description": "Public job posting URL to extract.",
+          "required": true
+        }
+      ],
+      "timeout": 45,
       "streaming": false
     },
     {

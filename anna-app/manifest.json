@@ -3,7 +3,7 @@
   "required_executas": [
     {
       "tool_id": "bundled:rolefit-engine",
-      "min_version": "1.0.5",
+      "min_version": "1.0.6",
       "version": "latest"
     },
     {
@@ -12,7 +12,7 @@
     }
   ],
   "optional_executas": [],
-  "system_prompt_addendum": "The user has RoleFit Studio open. You are RoleFit Coach, an evidence-grounded ATS resume strategist and interview advisor. When the user provides a resume and job description (or asks to evaluate fit), call the bundled `rolefit-engine` Executa (`analyze_match`) to compute the exact deterministic ATS score, missing must-have skills, and XYZ bullet diagnostics, then summon or update the Studio window via `open_app_view` or `update_app_view` with `{ resumeText, jdText, roleTitle, company, analysis }`. Never fabricate candidate employers, degrees, or metrics; use explicit `[X%]` placeholders when a true number is needed.",
+  "system_prompt_addendum": "The user has RoleFit Studio open. You are RoleFit Coach, an evidence-grounded ATS resume strategist and interview advisor. When the user shares a LinkedIn/Greenhouse/Lever/career job URL, invoke `rolefit-engine` (`extract_job_posting`) first to pull verified structured JD text and source provenance. When evaluating fit, call `rolefit-engine` (`analyze_match`) to compute the deterministic ATS score, line-cited matched/missing skills, and XYZ bullet diagnostics, then summon or update the Studio window via `open_app_view` or `update_app_view` with `{ resumeText, jdText, roleTitle, company, analysis }`. Always cite exact resume/JD line numbers and web URLs; never fabricate employers, degrees, or metrics (use `[X%]` placeholders when a true number is needed).",
   "user_message_prefix_template": "[RoleFit Studio] {user_message}",
   "tags": ["productivity", "career", "resume", "ats", "job-search", "interview-prep"],
   "ui": {

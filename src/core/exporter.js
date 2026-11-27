@@ -1,5 +1,6 @@
 /**
- * ATS-safe single-column Markdown, Plain-Text, and Scorecard export formatters.
+ * ATS-safe single-column Markdown, Plain-Text, and Scorecard export formatters
+ * with explicit line-level evidence citations and data provenance records.
  */
 
 export function exportAtsResume(resumeText, format = 'markdown') {
@@ -13,26 +14,47 @@ export function exportAtsResume(resumeText, format = 'markdown') {
   return clean;
 }
 
+function formatLineRef(prefix, nums) {
+  if (!Array.isArray(nums) || nums.length === 0) return '';
+  return `${prefix} L${nums.slice(0, 2).join(',L')}`;
+}
+
 export function buildScorecardMarkdown(analysis, aiInsights = null) {
-  const { matchScore, grade, breakdown, job, keywords, topPriorities, bulletAudits } = analysis;
+  const { matchScore, grade, breakdown, job, keywords, topPriorities, bulletAudits, methodology } = analysis;
+
+  const matchedText = keywords.matchedMustHave
+    .map((s) => {
+      const refs = [formatLineRef('Resume', s.resumeLines), formatLineRef('JD', s.jdLines)].filter(Boolean).join(' ↔ ');
+      return refs ? `${s.label} (${refs})` : s.label;
+    })
+    .join(', ');
+
+  const missingText = keywords.missingMustHave
+    .map((s) => {
+      const jdRef = formatLineRef('JD', s.jdLines);
+      return jdRef ? `${s.label} (${jdRef})` : s.label;
+    })
+    .join(', ');
+
   const lines = [
-    `# RoleFit Studio — ATS Match Scorecard`,
+    `# RoleFit Studio — ATS Match Scorecard & Evidence Report`,
     ``,
     `- **Target Role:** ${job.roleTitle} @ ${job.company} (${job.workMode})`,
     `- **Overall Match Score:** **${matchScore}/100** (${grade})`,
-    `- **Sub-Scores:** Hard Skills ${breakdown.hardSkills}% · Must-Haves ${breakdown.mustHaveAlignment}% · XYZ Impact ${breakdown.impactQuantification}% · ATS Readiness ${breakdown.atsReadiness}%`,
+    `- **Weighted Sub-Scores:** Hard Skills ${breakdown.hardSkills}% (45% wt) · Must-Haves ${breakdown.mustHaveAlignment}% (25% wt) · XYZ Impact ${breakdown.impactQuantification}% (20% wt) · ATS Readiness ${breakdown.atsReadiness}% (10% wt)`,
     ``,
-    `## Keyword Coverage`,
-    `- **Matched Must-Haves (${keywords.matchedMustHave.length}):** ${keywords.matchedMustHave.map((s) => s.label).join(', ') || 'None'}`,
-    `- **Missing Must-Haves (${keywords.missingMustHave.length}):** ${keywords.missingMustHave.map((s) => s.label).join(', ') || 'None — 100% covered!'}`,
+    `## Verified Keyword Coverage (with Line Citations)`,
+    `- **Matched Must-Haves (${keywords.matchedMustHave.length}):** ${matchedText || 'None'}`,
+    `- **Missing Must-Haves (${keywords.missingMustHave.length}):** ${missingText || 'None — 100% covered!'}`,
     `- **Missing Bonus Skills (${keywords.missingPreferred.length}):** ${keywords.missingPreferred.map((s) => s.label).join(', ') || 'None'}`,
     ``,
     `## Priority Action Plan`,
     ...topPriorities.map((p, idx) => `${idx + 1}. **[${p.severity.toUpperCase()}] ${p.title}** — ${p.detail}`),
     ``,
-    `## Experience Bullet Audit (${bulletAudits.length} bullets analyzed)`,
-    ...bulletAudits.slice(0, 6).map(
-      (b) => `- \`[${b.score}/100]\` ${b.text}${b.issues.length ? `\n  - *Fix:* ${b.issues[0]}` : ''}`,
+    `## Experience Bullet XYZ Audit (${bulletAudits.length} bullets analyzed)`,
+    ...bulletAudits.slice(0, 8).map(
+      (b) =>
+        `- \`[Resume L${b.lineNumber} · ${b.score}/100]\` ${b.text}${b.issues.length ? `\n  - *Fix:* ${b.issues[0]}` : ''}`,
     ),
   ];
 
@@ -40,11 +62,26 @@ export function buildScorecardMarkdown(analysis, aiInsights = null) {
     lines.push(``, `## AI Hiring-Bar Verdict`, aiInsights.executiveSummary);
   }
   if (aiInsights?.companyBrief) {
-    lines.push(``, `## Live Company & Role Intelligence`, aiInsights.companyBrief);
+    lines.push(``, `## Company & Role Intelligence`, aiInsights.companyBrief);
+  }
+  if (Array.isArray(aiInsights?.citations) && aiInsights.citations.length > 0) {
+    lines.push(
+      ``,
+      `## Live Web Citations (Verified via Anna Web Search)`,
+      ...aiInsights.citations.map((c, idx) => `[${idx + 1}] **${c.title || c.url}** — ${c.url}`),
+    );
   }
   if (aiInsights?.outreachNote) {
     lines.push(``, `## Tailored Hiring Manager Outreach`, aiInsights.outreachNote);
   }
+
+  lines.push(
+    ``,
+    `## Data Sources, Provenance & Methodology`,
+    `- **Job Posting Provenance:** ${aiInsights?.jdProvenanceLabel || 'Direct user input / preset sample'}`,
+    `- **Candidate Resume Provenance:** ${aiInsights?.resumeProvenanceLabel || 'Candidate master resume (local / Anna Storage)'}`,
+    `- **Scoring Engine:** Deterministic RoleFit Engine v${methodology?.engineVersion || '1.0.6'} (open-source taxonomy + Google XYZ rubric; unverified metrics remain bracketed \`[X%]\` placeholders).`,
+  );
 
   return `${lines.join('\n')}\n`;
 }
