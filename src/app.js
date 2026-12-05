@@ -1,72 +1,62 @@
 import {
   PRESET_SCENARIOS,
   analyzeMatch,
+  applyVerifiedBulletRewrite,
+  buildFactPreservingRewrite,
   buildScorecardMarkdown,
   exportAtsResume,
-  replaceBulletInResume,
+  verifyFactPreservingRewrite,
 } from './core/index.js';
 import { StudioHostBridge } from './anna-bridge.js';
 
+const PRESET_SHORT_LABELS = [
+  { en: 'Software Eng', zh: '软件工程' },
+  { en: 'Product Mgr', zh: '产品经理' },
+  { en: 'Marketing', zh: '市场增长' },
+];
+
 const I18N = {
   en: {
-    subtitle: 'Verified Job-Link Extraction, Line-Cited ATS Scoring & Grounded XYZ Resume Tailoring',
-    annaConnected: 'Anna AI OS Connected',
-    standaloneMode: 'Local-First Mode',
-    sourcesQuick: '✓ Data & Citations',
-    wfStep1: 'Extract Job Link or Paste JD',
-    wfStep2: 'Verify Line-Cited ATS Score',
-    wfStep3: 'Apply Grounded XYZ Diffs & Export',
-    presets: 'Demo Benchmarks:',
-    clearBtn: 'New Blank Role',
-    inputsTitle: 'Resume & Target Job Posting',
-    inputsSub: 'All scoring is deterministic & line-cited; resume text stays private to your workspace.',
-    uploadResume: 'Import .md/.txt',
-    jobUrlLabel: 'Extract Live Job Link',
-    fetchBtn: 'Extract Job',
-    extractorHint:
-      'Supports LinkedIn (/jobs/view, ?currentJobId=, /jobs/search), Greenhouse, Lever, Ashby & career URLs via RoleFit Cloud Engine + Anna Web.',
-    roleLabel: 'Target Role Title',
-    companyLabel: 'Company Name',
-    jdLabel: 'Job Description Text',
-    resumeLabel: 'Your Master Resume (Markdown or Plain Text)',
-    analyzeBtn: 'Analyze Match & AI Tailor',
-    saveTrackerBtn: 'Save to Tracker',
-    tabMatch: 'Match & Skills',
-    tabBullets: 'XYZ Bullet Diffs',
-    tabIntel: 'Company Intel',
-    tabPrep: 'Outreach & Prep',
-    tabExport: 'Tracker & Export',
-    tabSources: 'Sources & Info',
+    subtitle: 'Match your resume to any job, polish bullets truthfully, and prep for interviews.',
+    annaConnected: 'Anna Connected',
+    standaloneMode: 'Local Mode',
+    sourcesQuick: 'Sources',
+    presets: 'Try a sample:',
+    clearBtn: 'Start Blank',
+    step1Title: 'Target Job',
+    step2Title: 'Your Resume',
+    uploadResume: 'Upload .md/.txt',
+    fetchBtn: 'Fetch Job',
+    roleLabel: 'Job Title',
+    companyLabel: 'Company',
+    jdLabel: 'Job Description',
+    analyzeBtn: 'Analyze & Suggest Edits',
+    saveTrackerBtn: 'Save Role',
+    tabMatch: '1. Match',
+    tabBullets: '2. Polish',
+    tabPrep: '3. Company & Prep',
+    tabExport: '4. Export & Sources',
   },
   zh: {
-    subtitle: '多平台招聘链接提取、行级引用 ATS 匹配评分与零幻觉 XYZ 简历精修工作台',
-    annaConnected: '已连接 Anna AI OS',
-    standaloneMode: '本地隐私模式',
-    sourcesQuick: '✓ 数据来源与核验',
-    wfStep1: '提取招聘链接或粘贴 JD',
-    wfStep2: '核验行级引用 ATS 评分',
-    wfStep3: '应用 XYZ 精修并导出',
-    presets: '合成基准示例：',
-    clearBtn: '新建空白岗位',
-    inputsTitle: '个人主简历与目标岗位 JD',
-    inputsSub: '所有评分均基于确定性词库并标注行号引用；个人简历仅保存在本地/Anna 私有存储。',
+    subtitle: '一键体检简历与岗位匹配度、诚信润色经历，并快速备战公司调研与面试。',
+    annaConnected: '已连接 Anna',
+    standaloneMode: '本地模式',
+    sourcesQuick: '数据说明',
+    presets: '示例岗位：',
+    clearBtn: '空白开始',
+    step1Title: '目标岗位',
+    step2Title: '你的简历',
     uploadResume: '导入 .md/.txt',
-    jobUrlLabel: '提取实时招聘链接',
-    fetchBtn: '提取职位',
-    extractorHint:
-      '支持 LinkedIn（/jobs/view、?currentJobId=、/jobs/search）、Greenhouse、Lever、Ashby 及企业官网招聘页。',
-    roleLabel: '目标职位名称',
-    companyLabel: '目标公司名称',
-    jdLabel: '岗位描述 JD 正文',
-    resumeLabel: '个人主简历（支持 Markdown 或纯文本）',
-    analyzeBtn: '运行匹配诊断 + AI 精修',
-    saveTrackerBtn: '保存投递记录',
-    tabMatch: '匹配度与技能',
-    tabBullets: 'XYZ 要点精修',
-    tabIntel: '公司实时情报',
-    tabPrep: '内推与面试题',
-    tabExport: '追踪与导出',
-    tabSources: '数据与核验',
+    fetchBtn: '抓取链接',
+    roleLabel: '职位名称',
+    companyLabel: '目标公司',
+    jdLabel: '岗位描述 JD',
+    analyzeBtn: '一键体检并生成改写建议',
+    saveTrackerBtn: '保存岗位',
+    tabMatch: '1. 匹配体检',
+    tabBullets: '2. 简历精修',
+    tabPrep: '3. 公司与面试',
+    tabExport: '4. 导出与来源',
   },
 };
 
@@ -76,16 +66,16 @@ function buildDefaultProvenance(preset) {
   return {
     jd: {
       kind: 'demo',
-      label: `Synthetic Benchmark (${preset.companyName})`,
-      pipeline: 'Built-in Open-Source Demo Preset (src/core/presets.js)',
+      label: `Sample: ${preset.companyName}`,
+      pipeline: 'Built-in Synthetic Sample (src/core/presets.js)',
       sourceUrl: '',
       verifiedAt: null,
       citations: [],
     },
     resume: {
       kind: 'demo',
-      label: 'Sample Candidate Persona (Synthetic)',
-      pipeline: 'Built-in Demo Resume (Not real user PII)',
+      label: 'Sample Resume',
+      pipeline: 'Built-in Synthetic Sample',
       verifiedAt: null,
     },
     lastLlmModel: null,
@@ -100,11 +90,13 @@ const state = {
   companyName: PRESET_SCENARIOS[0].companyName,
   jdText: PRESET_SCENARIOS[0].jdText,
   resumeText: PRESET_SCENARIOS[0].resumeText,
+  resumeHistory: [],
   dataProvenance: buildDefaultProvenance(PRESET_SCENARIOS[0]),
   lastExtractionReceipt: null,
   analysis: null,
   usedExecuta: false,
   aiRewrites: [],
+  filteredHallucinationCount: 0,
   executiveSummary: '',
   companyIntel: null,
   prepKit: null,
@@ -156,61 +148,57 @@ function formatLineCite(prefix, lines) {
   return `${prefix} L${lines.slice(0, 2).join(',L')}`;
 }
 
+function pushResumeSnapshot() {
+  state.resumeHistory.push(state.resumeText);
+  if (state.resumeHistory.length > 15) state.resumeHistory.shift();
+}
+
+function undoLastResumeEdit() {
+  if (state.resumeHistory.length === 0) return;
+  state.resumeText = state.resumeHistory.pop();
+  el('resumeInput').value = state.resumeText;
+  runDeterministicScoreOnly();
+  bridge.saveState(state);
+  showToast(`Undid last resume edit. Current Match Score: ${state.analysis.matchScore}/100.`, 'info');
+}
+
+async function copyCurrentResume() {
+  const text = exportAtsResume(state.resumeText, 'markdown');
+  if (!text.trim()) {
+    showToast('Your resume is empty.', 'error');
+    return;
+  }
+  try {
+    await navigator.clipboard?.writeText(text);
+    showToast('Copied your tailored resume to clipboard!', 'success');
+  } catch {
+    showToast('Clipboard blocked by browser — use Download (.md / .txt) in Export tab.', 'info');
+  }
+}
+
 function updateInputStatsAndProvenance() {
   const jdLines = state.jdText.trim() ? state.jdText.trim().split(/\r?\n/).length : 0;
-  const jdWords = state.jdText.trim() ? state.jdText.trim().split(/\s+/).length : 0;
   const resLines = state.resumeText.trim() ? state.resumeText.trim().split(/\r?\n/).length : 0;
   const resBullets = state.analysis?.bulletAudits?.length ?? 0;
 
-  if (el('jdStatsBadge')) {
-    el('jdStatsBadge').textContent = `${jdLines} lines · ${jdWords} words`;
+  if (el('jdStatsBadge')) el('jdStatsBadge').textContent = `${jdLines} lines`;
+  if (el('resumeStatsBadge')) el('resumeStatsBadge').textContent = `${resLines} lines · ${resBullets} bullets`;
+
+  const provNode = el('provenanceCompact');
+  if (provNode) {
+    const jdProv = state.dataProvenance?.jd || { kind: 'user', label: 'Your JD' };
+    const resProv = state.dataProvenance?.resume || { kind: 'user', label: 'Your Resume' };
+    const jdClass = jdProv.kind === 'verified_url' ? 'verified' : jdProv.kind === 'demo' ? 'demo' : 'user';
+    const resClass = resProv.kind === 'demo' ? 'demo' : resProv.kind === 'user_file' ? 'verified' : 'user';
+
+    provNode.innerHTML = `
+      <span class="prov-pill ${jdClass}">
+        ${jdProv.kind === 'verified_url' ? '✓ ' : jdProv.kind === 'demo' ? '' : '✎ '}${escapeHtml(jdProv.label)}
+        ${jdProv.sourceUrl ? `<a class="prov-link" href="${escapeHtml(jdProv.sourceUrl)}" target="_blank" rel="noopener noreferrer">↗</a>` : ''}
+      </span>
+      <span class="prov-pill ${resClass}">${resProv.kind === 'demo' ? 'Sample Resume' : '✓ Private Resume'}</span>
+    `;
   }
-  if (el('resumeStatsBadge')) {
-    el('resumeStatsBadge').textContent = `${resLines} lines · ${resBullets} bullets`;
-  }
-
-  const banner = el('provenanceBanner');
-  if (!banner) return;
-
-  const jdProv = state.dataProvenance?.jd || { kind: 'user', label: 'User-Provided JD' };
-  const resProv = state.dataProvenance?.resume || { kind: 'user', label: 'User-Provided Resume' };
-
-  const jdClass = jdProv.kind === 'verified_url' ? 'verified' : jdProv.kind === 'demo' ? 'demo' : 'user';
-  const jdBadge =
-    jdProv.kind === 'verified_url'
-      ? '✓ VERIFIED LIVE URL'
-      : jdProv.kind === 'demo'
-        ? 'DEMO BENCHMARK'
-        : 'USER INPUT';
-
-  const resClass = resProv.kind === 'demo' ? 'demo' : resProv.kind === 'user_file' ? 'verified' : 'user';
-  const resBadge =
-    resProv.kind === 'demo'
-      ? 'DEMO PERSONA'
-      : resProv.kind === 'user_file'
-        ? '✓ LOCAL FILE IMPORT'
-        : 'USER RESUME';
-
-  banner.innerHTML = `
-    <div class="prov-card ${jdClass}">
-      <div class="prov-kicker">
-        <span>JD Source · ${jdBadge}</span>
-        ${
-          jdProv.sourceUrl
-            ? `<a class="prov-link" href="${escapeHtml(jdProv.sourceUrl)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`
-            : ''
-        }
-      </div>
-      <div class="prov-main" title="${escapeHtml(jdProv.label)}">${escapeHtml(jdProv.label)}</div>
-    </div>
-    <div class="prov-card ${resClass}">
-      <div class="prov-kicker">
-        <span>Resume Source · ${resBadge}</span>
-        <span>Private</span>
-      </div>
-      <div class="prov-main" title="${escapeHtml(resProv.label)}">${escapeHtml(resProv.label)}</div>
-    </div>
-  `;
 
   const receiptNode = el('extractionReceipt');
   if (receiptNode) {
@@ -218,11 +206,9 @@ function updateInputStatsAndProvenance() {
       const r = state.lastExtractionReceipt;
       receiptNode.className = 'extraction-receipt';
       receiptNode.innerHTML = `
-        <strong>✓ Verified Job Extraction:</strong> ${escapeHtml(r.roleTitle || 'Job Posting')}${r.company ? ` @ <b>${escapeHtml(r.company)}</b>` : ''}${r.location ? ` (${escapeHtml(r.location)})` : ''}<br/>
-        <span style="color:var(--text-secondary);font-size:11.5px;">
-          Via ${escapeHtml(r.pipeline)} · ${r.charCount} chars · ${escapeHtml(formatShortTime(r.verifiedAt))}
-          ${r.finalUrl ? ` · <a class="prov-link" href="${escapeHtml(r.finalUrl)}" target="_blank" rel="noopener noreferrer">Canonical Link ↗</a>` : ''}
-        </span>
+        <strong>✓ Verified Job Extracted:</strong> ${escapeHtml(r.roleTitle || 'Job Posting')}${r.company ? ` @ <b>${escapeHtml(r.company)}</b>` : ''}${r.location ? ` (${escapeHtml(r.location)})` : ''}
+        · <span style="color:var(--text-secondary);">${escapeHtml(r.pipeline)} · ${r.charCount} chars</span>
+        ${r.finalUrl ? ` · <a class="prov-link" href="${escapeHtml(r.finalUrl)}" target="_blank" rel="noopener noreferrer">Open Link ↗</a>` : ''}
       `;
     } else {
       receiptNode.className = 'extraction-receipt hidden';
@@ -236,51 +222,41 @@ function applyLocaleLabels() {
   el('brandSubtitle').textContent = t.subtitle;
   el('runtimeBadgeText').textContent = bridge.connected ? t.annaConnected : t.standaloneMode;
   el('sourcesQuickBtn').textContent = t.sourcesQuick;
-  if (el('wfStep1')) el('wfStep1').textContent = t.wfStep1;
-  if (el('wfStep2')) el('wfStep2').textContent = t.wfStep2;
-  if (el('wfStep3')) el('wfStep3').textContent = t.wfStep3;
   el('presetLabel').textContent = t.presets;
   el('clearWorkspaceBtn').textContent = t.clearBtn;
-  el('inputsPanelTitle').textContent = t.inputsTitle;
-  if (el('inputsPanelSub')) el('inputsPanelSub').textContent = t.inputsSub;
+  if (el('step1Title')) el('step1Title').textContent = t.step1Title;
+  if (el('step2Title')) el('step2Title').textContent = t.step2Title;
   el('uploadResumeBtn').textContent = t.uploadResume;
-  if (el('jobUrlLabel')) el('jobUrlLabel').textContent = t.jobUrlLabel;
   el('fetchUrlBtn').textContent = t.fetchBtn;
-  if (el('extractorHint')) el('extractorHint').textContent = t.extractorHint;
   el('roleTitleLabel').textContent = t.roleLabel;
   el('companyNameLabel').textContent = t.companyLabel;
   el('jdFieldLabel').textContent = t.jdLabel;
-  el('resumeFieldLabel').textContent = t.resumeLabel;
   el('runAnalyzeBtn').textContent = t.analyzeBtn;
   el('saveAppBtn').textContent = t.saveTrackerBtn;
   el('langToggleBtn').textContent = state.lang === 'en' ? '中文' : 'EN';
+  renderPresetButtons();
   updateTabButtonLabels();
 }
 
 function updateTabButtonLabels() {
   const t = I18N[state.lang] || I18N.en;
   const scoreBadge = state.analysis ? `<span class="tab-count">${state.analysis.matchScore}</span>` : '';
-  const bulletsCount = state.analysis?.bulletAudits?.length
-    ? `<span class="tab-count">${state.analysis.bulletAudits.length}</span>`
-    : '';
-  const citeCount =
-    (state.dataProvenance?.jd?.citations?.length || 0) + (state.companyIntel?.sources?.length || 0);
-  const sourcesBadge = citeCount > 0 ? `<span class="tab-count">${citeCount}</span>` : '';
+  const polishCount = state.analysis?.bulletAudits?.filter((b) => b.tier !== 'strong').length || 0;
+  const bulletsBadge = polishCount > 0 ? `<span class="tab-count">${polishCount}</span>` : '';
 
   el('tabBtnMatch').innerHTML = `${escapeHtml(t.tabMatch)} ${scoreBadge}`;
-  el('tabBtnBullets').innerHTML = `${escapeHtml(t.tabBullets)} ${bulletsCount}`;
-  el('tabBtnIntel').textContent = t.tabIntel;
+  el('tabBtnBullets').innerHTML = `${escapeHtml(t.tabBullets)} ${bulletsBadge}`;
   el('tabBtnPrep').textContent = t.tabPrep;
   el('tabBtnExport').textContent = t.tabExport;
-  el('tabBtnSources').innerHTML = `${escapeHtml(t.tabSources)} ${sourcesBadge}`;
 }
 
 function renderPresetButtons() {
   const wrap = el('presetButtons');
-  wrap.innerHTML = PRESET_SCENARIOS.map(
-    (p) =>
-      `<button type="button" class="btn btn-preset ${state.activePresetId === p.id ? 'active' : ''}" data-preset="${escapeHtml(p.id)}">${escapeHtml(p.label)} · <small>${escapeHtml(p.badge)}</small></button>`,
-  ).join('');
+  wrap.innerHTML = PRESET_SCENARIOS.map((p, idx) => {
+    const shortName = PRESET_SHORT_LABELS[idx]?.[state.lang] || p.label;
+    return `<button type="button" class="btn btn-preset ${state.activePresetId === p.id ? 'active' : ''}" data-preset="${escapeHtml(p.id)}" title="${escapeHtml(p.roleTitle)} @ ${escapeHtml(p.companyName)}">${escapeHtml(shortName)}</button>`;
+  }).join('');
+
   wrap.querySelectorAll('[data-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const found = PRESET_SCENARIOS.find((s) => s.id === btn.dataset.preset);
@@ -290,19 +266,18 @@ function renderPresetButtons() {
       state.companyName = found.companyName;
       state.jdText = found.jdText;
       state.resumeText = found.resumeText;
+      state.resumeHistory = [];
       state.dataProvenance = buildDefaultProvenance(found);
       state.lastExtractionReceipt = null;
       state.aiRewrites = [];
+      state.filteredHallucinationCount = 0;
       state.executiveSummary = '';
       state.companyIntel = null;
       state.prepKit = null;
       syncInputsFromState();
       runDeterministicScoreOnly();
       renderPresetButtons();
-      showToast(
-        `Loaded synthetic demo preset: ${found.roleTitle} @ ${found.companyName} (Demo Benchmark Data)`,
-        'info',
-      );
+      showToast(`Loaded demo sample: ${found.roleTitle} @ ${found.companyName}`, 'info');
     });
   });
 }
@@ -342,28 +317,91 @@ function runDeterministicScoreOnly() {
   renderWorkspace();
 }
 
-function buildFallbackBulletSuggestions(analysis) {
-  const missing = [
-    ...analysis.keywords.missingMustHave.map((s) => s.label),
-    ...analysis.keywords.missingPreferred.map((s) => s.label),
-  ];
-  return analysis.weakestBullets.slice(0, 3).map((b, idx) => {
-    const kwHint = missing[idx] ? ` leveraging ${missing[idx]}` : '';
-    const cleaned = b.text
-      .replace(/^(?:responsible\s+for|worked\s+on|helped\s+(?:with|to)?|assisted\s+(?:in|with)|participated\s+in)\s+/i, '')
-      .replace(/\.$/, '');
-    const cap = cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : b.text;
-    const upgraded = b.hasMetric
-      ? `Engineered and scaled ${cap.charAt(0).toLowerCase() + cap.slice(1)}${kwHint}, improving team delivery velocity and production reliability.`
-      : `Spearheaded ${cap.charAt(0).toLowerCase() + cap.slice(1)}${kwHint}, reducing manual turnaround by [X%] across [N] monthly workflows.`;
-    return {
-      original: b.text,
-      rewritten: upgraded,
-      rationale: bridge.connected
-        ? `XYZ structural upgrade grounded in Resume Line ${b.lineNumber}; unverified metrics remain bracketed.`
-        : `Deterministic XYZ scaffold (Resume Line ${b.lineNumber}) — replace [X%] / [N] with your verified metrics.`,
-    };
-  });
+/**
+ * Strictly fact-preserving deterministic rewrite suggestions.
+ * NEVER injects missing JD skills, denied skills, fabricated metrics, or new work experience.
+ */
+function buildFallbackBulletSuggestions(analysis, resumeText, jdText) {
+  const candidates = analysis.weakestBullets.filter((b) => b.tier !== 'strong').slice(0, 4);
+  const results = [];
+
+  for (const b of candidates) {
+    const rewritten = buildFactPreservingRewrite(b);
+    if (!rewritten || rewritten.trim() === b.text.trim()) continue;
+    const check = verifyFactPreservingRewrite({
+      originalBullet: b.text,
+      rewrittenBullet: rewritten,
+      resumeText,
+      jdText,
+    });
+    if (check.valid) {
+      results.push({
+        original: b.text,
+        rewritten,
+        factVerified: true,
+        source: 'deterministic',
+        rationale: b.hasMetric
+          ? `Tightened wording from Resume L${b.lineNumber} while keeping 100% of your original facts.`
+          : `Tightened phrasing from Resume L${b.lineNumber} with a neutral bracketed prompt — add your own verified number only if you have one.`,
+      });
+    }
+  }
+  return results;
+}
+
+function sanitizeAndVerifyAiRewrites(rawRewrites, analysis, resumeText, jdText) {
+  const bulletByText = new Map(analysis.bulletAudits.map((b) => [b.text.trim(), b]));
+  const verified = [];
+  let rejectedCount = 0;
+
+  for (const item of Array.isArray(rawRewrites) ? rawRewrites : []) {
+    const orig = String(item?.original || '').trim();
+    const rewritten = String(item?.rewritten || '').trim();
+    if (!orig || !rewritten || !bulletByText.has(orig)) continue;
+
+    const bullet = bulletByText.get(orig);
+    const check = verifyFactPreservingRewrite({
+      originalBullet: orig,
+      rewrittenBullet: rewritten,
+      resumeText,
+      jdText,
+    });
+
+    if (check.valid) {
+      verified.push({
+        original: orig,
+        rewritten,
+        factVerified: true,
+        source: 'llm_verified',
+        rationale: String(item?.rationale || `Grounded polish for Resume L${bullet.lineNumber}.`).trim(),
+      });
+    } else {
+      rejectedCount += 1;
+      const safeRewrite = buildFactPreservingRewrite(bullet);
+      if (safeRewrite && safeRewrite.trim() !== orig) {
+        const safeCheck = verifyFactPreservingRewrite({
+          originalBullet: orig,
+          rewrittenBullet: safeRewrite,
+          resumeText,
+          jdText,
+        });
+        if (safeCheck.valid) {
+          verified.push({
+            original: orig,
+            rewritten: safeRewrite,
+            factVerified: true,
+            source: 'guardrail_fallback',
+            rationale: `Auto-protected Resume L${bullet.lineNumber}: removed unverified additions to strictly preserve your original facts.`,
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    rewrites: verified.length > 0 ? verified : buildFallbackBulletSuggestions(analysis, resumeText, jdText),
+    rejectedCount,
+  };
 }
 
 async function runFullAnalysisAndAiTailor() {
@@ -376,7 +414,7 @@ async function runFullAnalysisAndAiTailor() {
 
   state.busy = true;
   el('runAnalyzeBtn').disabled = true;
-  showToast('Running line-cited ATS scoring & grounded AI tailoring…', 'info');
+  showToast('Checking skill match & generating fact-checked bullet suggestions…', 'info');
 
   try {
     try {
@@ -386,7 +424,7 @@ async function runFullAnalysisAndAiTailor() {
         roleTitle: state.roleTitle,
         company: state.companyName,
       });
-      if (execRes.usedExecuta && execRes.data) {
+      if (execRes.usedExecuta && execRes.data && execRes.data.methodology?.engineVersion === '1.0.7') {
         state.analysis = execRes.data;
         state.usedExecuta = true;
       } else {
@@ -396,7 +434,7 @@ async function runFullAnalysisAndAiTailor() {
           roleTitle: state.roleTitle,
           company: state.companyName,
         });
-        state.usedExecuta = false;
+        state.usedExecuta = Boolean(execRes.usedExecuta);
       }
     } catch {
       state.analysis = analyzeMatch({
@@ -411,44 +449,64 @@ async function runFullAnalysisAndAiTailor() {
     await bridge.updateWindowTitle(`RoleFit (${state.analysis.matchScore}/100) — ${state.analysis.job.roleTitle}`);
 
     if (bridge.connected) {
-      const weakBullets = state.analysis.weakestBullets.slice(0, 4).map((b) => ({
-        lineNumber: b.lineNumber,
-        text: b.text,
-      }));
-      const missingMust = state.analysis.keywords.missingMustHave.map((s) => s.label);
+      const weakBullets = state.analysis.weakestBullets
+        .filter((b) => b.tier !== 'strong')
+        .slice(0, 4)
+        .map((b) => ({ lineNumber: b.lineNumber, text: b.text }));
+
+      const verifiedResumeSkills = [
+        ...state.analysis.keywords.matchedMustHave.map((s) => s.label),
+        ...state.analysis.keywords.matchedPreferred.map((s) => s.label),
+      ];
+      const forbiddenSkills = [
+        ...state.analysis.keywords.missingMustHave.map((s) => s.label),
+        ...state.analysis.keywords.missingPreferred.map((s) => s.label),
+        ...(state.analysis.keywords.deniedSkills || []).map((s) => s.label),
+      ];
+
       const sys = [
-        'You are RoleFit Coach, a principal recruiter and evidence-grounded resume strategist.',
-        'STRICT VERIFICATION RULE: Never fabricate employers, degrees, or fake numbers. If a bullet needs a metric not in the resume, insert a bracketed placeholder like [X%] or [N users] so the candidate fills their verified figure.',
-        'Cite exact resume/JD evidence in your rationale.',
-        'Return ONLY valid JSON with keys:',
-        '{"executiveSummary": "2-3 crisp sentences on candidate fit & #1 positioning lever citing matched/missing skills", "rewrites": [{"original": "exact original bullet string", "rewritten": "XYZ-formula upgraded bullet <= 30 words", "rationale": "1 short sentence citing Resume Line # and why this improves ATS/recruiter signal"}]}',
+        'You are RoleFit Coach, a strict fact-preserving resume editor.',
+        'ABSOLUTE FACT-PRESERVATION RULES:',
+        '1. Rewrite each bullet ONLY by tightening passive wording ("Worked on", "Responsible for", "Helped with") and improving clarity using EXCLUSIVELY facts, tools, skills, actions, and scope already explicitly present in that exact original bullet.',
+        '2. NEVER add ANY new work experience, responsibility, project, skill, technology, tool, leadership claim (e.g., do NOT turn "helped/assisted" into "led/architected/spearheaded"), workflow, or metric not already stated in the original bullet.',
+        '3. NEVER insert any skill from forbiddenToAddSkills (missing or explicitly denied skills).',
+        '4. If the original bullet lacks a metric, keep the factual text intact and optionally append ONLY "([add verified metric])" — NEVER invent numbers, percentages, teams, or business outcomes.',
+        'Return ONLY valid JSON: {"executiveSummary": "2 crisp, honest sentences summarizing verified strengths and genuine gaps without claiming missing/denied skills", "rewrites": [{"original": "exact original bullet string", "rewritten": "strictly fact-preserving polished bullet", "rationale": "1 short sentence explaining wording improvement"}]}',
       ].join('\n');
 
       const usr = JSON.stringify({
         targetRole: state.analysis.job.roleTitle,
         company: state.analysis.job.company,
         matchScore: state.analysis.matchScore,
-        missingMustHaveSkills: missingMust,
-        weakestBullets: weakBullets,
-        resumeExcerpt: state.resumeText.slice(0, 4500),
+        verifiedResumeSkills,
+        forbiddenToAddSkills: [...new Set(forbiddenSkills)],
+        bulletsToPolish: weakBullets,
       });
 
-      const { data, model } = await bridge.completeJson(sys, usr, 2200);
+      const { data, model } = await bridge.completeJson(sys, usr, 2000);
       state.dataProvenance.lastLlmModel = model;
       state.executiveSummary = String(data?.executiveSummary || '').trim();
-      state.aiRewrites =
-        Array.isArray(data?.rewrites) && data.rewrites.length > 0
-          ? data.rewrites
-          : buildFallbackBulletSuggestions(state.analysis);
+
+      const checked = sanitizeAndVerifyAiRewrites(
+        data?.rewrites,
+        state.analysis,
+        state.resumeText,
+        state.jdText,
+      );
+      state.aiRewrites = checked.rewrites;
+      state.filteredHallucinationCount = checked.rejectedCount;
+
       showToast(
-        `Verified audit complete: ${state.analysis.matchScore}/100 (${state.analysis.grade}) · Generated ${state.aiRewrites.length} grounded XYZ rewrites.`,
+        `Match: ${state.analysis.matchScore}/100 (${state.analysis.grade}) · Ready with ${state.aiRewrites.length} fact-checked bullet edits.`,
         'success',
       );
     } else {
-      state.executiveSummary = `Deterministic ATS audit complete (${state.analysis.matchScore}/100 — ${state.analysis.grade}). Verified ${state.analysis.keywords.matchedMustHave.length} must-have skills with line citations and flagged ${state.analysis.keywords.missingMustHave.length} gaps.`;
-      state.aiRewrites = buildFallbackBulletSuggestions(state.analysis);
+      const deniedCount = (state.analysis.keywords.deniedSkills || []).filter((s) => s.tier !== 'resume_only').length;
+      state.executiveSummary = `Your resume matches ${state.analysis.keywords.matchedMustHave.length} of ${state.analysis.job.mustHaveSkills.length} must-have skills (${state.analysis.matchScore}/100 — ${state.analysis.grade}).${deniedCount > 0 ? ` ${deniedCount} explicitly denied skill(s) received 0 credit.` : ''}`;
+      state.aiRewrites = buildFallbackBulletSuggestions(state.analysis, state.resumeText, state.jdText);
+      state.filteredHallucinationCount = 0;
       showToast(
-        `Local ATS audit complete: ${state.analysis.matchScore}/100 (${state.analysis.grade}). Open inside Anna AI OS for live LLM rewrites & cited web research.`,
+        `Score: ${state.analysis.matchScore}/100 (${state.analysis.grade}) · Generated ${state.aiRewrites.length} fact-checked wording suggestions.`,
         'success',
       );
     }
@@ -459,15 +517,13 @@ async function runFullAnalysisAndAiTailor() {
     renderWorkspace();
   } catch (err) {
     state.aiRewrites = buildFallbackBulletSuggestions(
-      state.analysis ||
-        analyzeMatch({
-          resumeText: state.resumeText,
-          jdText: state.jdText,
-        }),
+      state.analysis || analyzeMatch({ resumeText: state.resumeText, jdText: state.jdText }),
+      state.resumeText,
+      state.jdText,
     );
     updateTabButtonLabels();
     renderWorkspace();
-    showToast(`Scored locally (${state.analysis?.matchScore ?? '--'}/100). Note: ${err.message}`, 'info');
+    showToast(`Scored (${state.analysis?.matchScore ?? '--'}/100). Note: ${err.message}`, 'info');
   } finally {
     state.busy = false;
     el('runAnalyzeBtn').disabled = false;
@@ -482,7 +538,7 @@ async function runCompanyIntel() {
 
   state.busy = true;
   renderWorkspace();
-  showToast(`Researching ${company} via Anna Web Search & verifying citations…`, 'info');
+  showToast(`Researching ${company} via live web search…`, 'info');
 
   try {
     if (bridge.connected) {
@@ -503,9 +559,9 @@ async function runCompanyIntel() {
       const sys = [
         'You are an evidence-grounded career intelligence analyst.',
         numberedSources.length > 0
-          ? 'Synthesize the numbered webSearchResults and JD excerpt into an actionable candidate brief. Include inline citation markers like [1], [2] whenever referencing facts from webSearchResults. Never invent unverified company facts.'
-          : 'No live web search results were returned; analyze ONLY the provided JD excerpt and explicitly note that insights are derived from the job posting text.',
-        'Return ONLY valid JSON: {"companySnapshot": "paragraph with inline [1], [2] citations where applicable", "whatHiringManagerCaresAbout": ["point 1", "point 2", "point 3"], "smartQuestionsToAsk": ["high-signal reverse-interview question 1", "question 2", "question 3"]}',
+          ? 'Summarize webSearchResults and JD into a concise brief with inline citations [1], [2]. Never invent unverified company facts.'
+          : 'No external web results were returned; analyze ONLY the JD text and state clearly that this brief is derived solely from the job description.',
+        'Return ONLY valid JSON: {"companySnapshot": "concise paragraph with inline [1], [2] citations", "whatHiringManagerCaresAbout": ["point 1", "point 2", "point 3"], "smartQuestionsToAsk": ["question 1", "question 2", "question 3"]}',
       ].join('\n');
 
       const usr = JSON.stringify({
@@ -515,7 +571,7 @@ async function runCompanyIntel() {
         jdExcerpt: state.jdText.slice(0, 3000),
       });
 
-      const { data, model } = await bridge.completeJson(sys, usr, 2000);
+      const { data, model } = await bridge.completeJson(sys, usr, 1800);
       state.dataProvenance.lastLlmModel = model;
       state.companyIntel = {
         companySnapshot: data.companySnapshot || '',
@@ -526,36 +582,35 @@ async function runCompanyIntel() {
         retrievedAt: searchMeta.retrievedAt,
         verificationMode: searchMeta.results.length > 0 ? 'live_web_cited' : 'jd_only_inferred',
       };
-      updateTabButtonLabels();
       showToast(
         searchMeta.results.length > 0
-          ? `Live company intel ready with ${searchMeta.results.length} verified web citations.`
-          : `Role brief generated from JD structure (0 external web results found).`,
+          ? `Company brief ready with ${searchMeta.results.length} verified web sources.`
+          : 'Generated JD-only brief (no live web hits returned).',
         'success',
       );
     } else {
       const jd = state.analysis?.job || { mustHaveSkills: [], workMode: 'Unspecified' };
       state.companyIntel = {
-        companySnapshot: `[JD-Only Structural Analysis] ${company} is hiring for ${role} (${jd.workMode}). Based strictly on the provided JD text, the team prioritizes immediate ownership in ${jd.mustHaveSkills.slice(0, 4).map((s) => s.label).join(', ') || 'core domain execution'}. Run inside Anna AI OS to enrich with live cited web news via anna.web.search.`,
+        companySnapshot: `[JD-Only Analysis] ${company} is hiring for ${role} (${jd.workMode}), focusing on ${jd.mustHaveSkills.slice(0, 4).map((s) => s.label).join(', ') || 'core domain delivery'}. Open inside Anna AI OS to fetch live cited company news.`,
         priorities: [
-          `Demonstrated production ownership across ${jd.mustHaveSkills.slice(0, 3).map((s) => s.label).join(', ') || 'core stack'}.`,
-          'Clear metric-backed impact stories rather than responsibilities-only descriptions.',
-          'Ability to ship iteratively across cross-functional engineering, product, and GTM stakeholders.',
+          `Hands-on experience across ${jd.mustHaveSkills.slice(0, 3).map((s) => s.label).join(', ') || 'the required stack'}.`,
+          'Clear examples of measurable outcomes from your past projects.',
+          'Ability to collaborate clearly across engineering and product partners.',
         ],
         questions: [
-          `What is the #1 bottleneck on the ${role} roadmap over the next 90 days that this hire will own?`,
-          `How does ${company} measure success at the 6-month mark for this role?`,
-          'What trade-offs has the team recently made between shipping velocity and platform reliability?',
+          `What is the main priority for the ${role} hire in the first 90 days?`,
+          `How does ${company} define strong performance at the 6-month mark?`,
+          'What technical or product trade-offs is the team navigating right now?',
         ],
         sources: [],
         query: '',
         retrievedAt: new Date().toISOString(),
         verificationMode: 'jd_only_inferred',
       };
-      showToast('Generated JD-only role brief (connect Anna AI OS for live web search citations).', 'info');
+      showToast('Generated JD-only company brief (connect Anna AI OS for live web sources).', 'info');
     }
   } catch (err) {
-    showToast(`Company intel error: ${err.message}`, 'error');
+    showToast(`Company research error: ${err.message}`, 'error');
   } finally {
     state.busy = false;
     renderWorkspace();
@@ -569,18 +624,19 @@ async function runOutreachAndInterviewKit() {
 
   state.busy = true;
   renderWorkspace();
-  showToast('Generating resume-anchored Hiring Manager DM & interview rubric…', 'info');
+  showToast('Drafting honest hiring-manager message & interview prep…', 'info');
 
   try {
     const company = state.analysis.job.company;
     const role = state.analysis.job.roleTitle;
     const topMatched = state.analysis.keywords.matchedMustHave.slice(0, 5).map((s) => s.label);
+    const deniedLabels = (state.analysis.keywords.deniedSkills || []).map((s) => s.label);
 
     if (bridge.connected) {
       const sys = [
-        'You are a top tech/SaaS hiring manager and interview coach.',
-        'Ground every point strictly in the candidate resume and JD. Cite exact resume experience or line context in storyAnchor. Keep outreach under 110 words, direct, high-signal, zero fabricated claims.',
-        'Return ONLY valid JSON: {"coldDm": "<110 word LinkedIn/email note to hiring manager", "coverHook": "Opening paragraph for cover letter", "interviewQuestions": [{"question": "role-specific question", "whatTheyTest": "signal tested", "storyAnchor": "exact experience/bullet from candidate resume to cite"}]}',
+        'You are a practical hiring manager and interview coach.',
+        'STRICT HONESTY RULE: Ground every claim strictly in the candidate resume. NEVER claim the candidate has any skill listed in explicitlyDeniedSkills or missingSkills. Keep coldDm concise (<110 words).',
+        'Return ONLY valid JSON: {"coldDm": "<110 word note", "coverHook": "1 short cover-letter opening paragraph", "interviewQuestions": [{"question": "role-specific question", "whatTheyTest": "what the interviewer looks for", "storyAnchor": "exact verified bullet/project from resume to cite"}]}',
       ].join('\n');
 
       const usr = JSON.stringify({
@@ -588,38 +644,39 @@ async function runOutreachAndInterviewKit() {
         company,
         matchedSkills: topMatched,
         missingSkills: state.analysis.keywords.missingMustHave.map((s) => s.label),
+        explicitlyDeniedSkills: deniedLabels,
         resumeText: state.resumeText.slice(0, 4000),
         jdText: state.jdText.slice(0, 3000),
       });
 
-      const { data, model } = await bridge.completeJson(sys, usr, 2400);
+      const { data, model } = await bridge.completeJson(sys, usr, 2200);
       state.dataProvenance.lastLlmModel = model;
       state.prepKit = {
         coldDm: data.coldDm || '',
         coverHook: data.coverHook || '',
         interviewQuestions: Array.isArray(data.interviewQuestions) ? data.interviewQuestions : [],
       };
-      showToast('Tailored outreach & interview kit ready.', 'success');
+      showToast('Outreach note & interview prep ready.', 'success');
     } else {
       state.prepKit = {
-        coldDm: `Hi [Hiring Manager] — saw ${company} is hiring a ${role}. Over the past few years I've shipped production workflows across ${topMatched.slice(0, 3).join(', ') || 'this exact stack'} (including measurable latency/conversion wins on my attached resume). Would love to share a quick 3-bullet breakdown of how I'd approach ${company}'s roadmap if helpful!`,
-        coverHook: `I'm excited to apply for ${role} at ${company}, bringing hands-on execution across ${topMatched.join(', ') || 'your core requirements'} and a track record of shipping measurable user and business outcomes.`,
+        coldDm: `Hi [Hiring Manager] — saw ${company} is hiring a ${role}. My background aligns closely with ${topMatched.slice(0, 3).join(', ') || 'your core stack'} as highlighted on my resume. Would love to connect if helpful!`,
+        coverHook: `I'm excited to apply for ${role} at ${company}, bringing verified hands-on experience in ${topMatched.join(', ') || 'the core skills listed on my resume'}.`,
         interviewQuestions: [
           {
-            question: `Walk me through the most complex system or launch you owned involving ${topMatched[0] || 'your core stack'}.`,
-            whatTheyTest: 'End-to-end ownership, trade-off clarity, and real depth vs surface familiarity.',
+            question: `Walk me through a project from your resume involving ${topMatched[0] || 'your core work'}.`,
+            whatTheyTest: 'Real ownership, trade-offs, and technical depth.',
             storyAnchor: state.analysis.bulletAudits[0]
               ? `Resume L${state.analysis.bulletAudits[0].lineNumber}: "${state.analysis.bulletAudits[0].text}"`
-              : 'Anchor in your most recent quantified role bullet.',
+              : 'Use your strongest recent experience bullet.',
           },
           {
-            question: `How would you ramp up quickly on ${state.analysis.keywords.missingMustHave[0]?.label || 'new domain constraints'} in your first 30 days?`,
-            whatTheyTest: 'Self-awareness on skill gaps and pragmatic learning velocity.',
-            storyAnchor: 'Connect to an adjacent system migration or fast ramp-up from your resume.',
+            question: `How would you ramp up on ${state.analysis.keywords.missingMustHave[0]?.label || 'unfamiliar tools'} in your first 30 days?`,
+            whatTheyTest: 'Honesty about skill gaps and structured ramp-up plan.',
+            storyAnchor: 'Be transparent about the gap and reference how you learned an adjacent tool on your resume.',
           },
         ],
       };
-      showToast('Generated structured outreach & interview kit.', 'info');
+      showToast('Generated structured outreach note & interview questions.', 'info');
     }
   } catch (err) {
     showToast(`Prep kit error: ${err.message}`, 'error');
@@ -631,6 +688,16 @@ async function runOutreachAndInterviewKit() {
 
 function insertMissingSkillIntoResume(skillLabel) {
   pullStateFromInputs();
+  // Safety: never allow inserting a skill that is explicitly denied in the resume
+  const denied = (state.analysis?.keywords?.deniedSkills || []).find(
+    (s) => s.label.toLowerCase() === skillLabel.toLowerCase(),
+  );
+  if (denied) {
+    showToast(`"${skillLabel}" is explicitly denied in your resume (Line ${denied.deniedLines?.[0] || '?'}). Not added.`, 'error');
+    return;
+  }
+
+  pushResumeSnapshot();
   const lines = state.resumeText.split(/\r?\n/);
   const skillHeaderIdx = lines.findIndex((l) => /^(?:#{1,4}\s*)?(?:technical\s+)?skills\b/i.test(l.trim()));
 
@@ -647,7 +714,7 @@ function insertMissingSkillIntoResume(skillLabel) {
   if (state.dataProvenance?.resume?.kind === 'demo') {
     state.dataProvenance.resume = {
       kind: 'user',
-      label: 'Tailored Candidate Resume (Modified in Studio)',
+      label: 'Tailored Resume',
       pipeline: 'Workspace Editor',
       verifiedAt: new Date().toISOString(),
     };
@@ -655,15 +722,12 @@ function insertMissingSkillIntoResume(skillLabel) {
   el('resumeInput').value = state.resumeText;
   runDeterministicScoreOnly();
   bridge.saveState(state);
-  showToast(
-    `Added "${skillLabel}" to your Resume Skills section & updated ATS score (${state.analysis.matchScore}/100).`,
-    'success',
-  );
+  showToast(`Added "${skillLabel}" to Skills (you can Undo anytime in 2. Polish). Score: ${state.analysis.matchScore}/100.`, 'success');
 }
 
 function renderMatchTab(container) {
   const a = state.analysis;
-  const circumference = 2 * Math.PI * 46;
+  const circumference = 2 * Math.PI * 44;
   const dashOffset = circumference - (a.matchScore / 100) * circumference;
   const ringColor =
     a.matchScore >= 82
@@ -674,59 +738,54 @@ function renderMatchTab(container) {
           ? 'var(--warn)'
           : 'var(--danger)';
 
-  const missingMustHtml = a.keywords.missingMustHave.length
-    ? a.keywords.missingMustHave
-        .map((s) => {
-          const jdCite = formatLineCite('JD', s.jdLines);
-          return `<button type="button" class="skill-chip missing" data-add-skill="${escapeHtml(s.label)}" title="Required in ${escapeHtml(jdCite || 'JD')}. Click to add if you hold this skill.">+ ${escapeHtml(s.label)} ${jdCite ? `<span class="cite-tag">${escapeHtml(jdCite)}</span>` : ''}</button>`;
-        })
-        .join('')
-    : `<span class="skill-chip matched">✓ 100% Must-Have Skills Verified</span>`;
+  const deniedJdSkills = (a.keywords.deniedSkills || []).filter((s) => s.tier !== 'resume_only');
+  const unmentionedMissingMust = a.keywords.missingMustHave.filter((s) => !s.explicitlyDenied);
+  const unmentionedMissingPref = a.keywords.missingPreferred.filter((s) => !s.explicitlyDenied);
 
   const matchedMustHtml = a.keywords.matchedMustHave.length
     ? a.keywords.matchedMustHave
         .map((s) => {
-          const resCite = formatLineCite('Res', s.resumeLines);
-          const jdCite = formatLineCite('JD', s.jdLines);
-          const crossCite = [resCite, jdCite].filter(Boolean).join('↔');
-          return `<span class="skill-chip matched" title="Matched '${escapeHtml(s.resumeMatchedAs || s.label)}' (${escapeHtml(crossCite)})">✓ ${escapeHtml(s.label)} ${crossCite ? `<span class="cite-tag">${escapeHtml(crossCite)}</span>` : ''}</span>`;
+          const cite = [formatLineCite('Res', s.resumeLines), formatLineCite('JD', s.jdLines)].filter(Boolean).join('↔');
+          return `<span class="skill-chip matched">✓ ${escapeHtml(s.label)} ${cite ? `<span class="cite-tag">${escapeHtml(cite)}</span>` : ''}</span>`;
         })
         .join('')
-    : `<span style="font-size:12px;color:var(--text-muted)">No canonical must-haves matched yet.</span>`;
+    : `<span class="helper-note" style="margin:0;">No must-have skills matched yet.</span>`;
+
+  const missingMustHtml = unmentionedMissingMust.length
+    ? unmentionedMissingMust
+        .map((s) => {
+          const jdCite = formatLineCite('JD', s.jdLines);
+          return `<button type="button" class="skill-chip missing" data-add-skill="${escapeHtml(s.label)}" title="Only click if you genuinely have this skill">+ ${escapeHtml(s.label)} ${jdCite ? `<span class="cite-tag">${escapeHtml(jdCite)}</span>` : ''}</button>`;
+        })
+        .join('')
+    : deniedJdSkills.length > 0
+      ? `<span class="helper-note" style="margin:0;">All other must-have skills are matched (see explicitly denied skills above).</span>`
+      : `<span class="skill-chip matched">✓ All Must-Have Skills Covered</span>`;
 
   const bonusHtml = [
     ...a.keywords.matchedPreferred.map((s) => {
-      const resCite = formatLineCite('Res', s.resumeLines);
-      return `<span class="skill-chip matched">✓ ${escapeHtml(s.label)} ${resCite ? `<span class="cite-tag">${escapeHtml(resCite)}</span>` : ''}</span>`;
+      const cite = formatLineCite('Res', s.resumeLines);
+      return `<span class="skill-chip matched">✓ ${escapeHtml(s.label)} ${cite ? `<span class="cite-tag">${escapeHtml(cite)}</span>` : ''}</span>`;
     }),
-    ...a.keywords.missingPreferred.map((s) => {
+    ...unmentionedMissingPref.map((s) => {
       const jdCite = formatLineCite('JD', s.jdLines);
       return `<button type="button" class="skill-chip bonus" data-add-skill="${escapeHtml(s.label)}">+ ${escapeHtml(s.label)} ${jdCite ? `<span class="cite-tag">${escapeHtml(jdCite)}</span>` : ''}</button>`;
     }),
   ].join('');
-
-  const roleMeta = [
-    a.job.workMode !== 'Unspecified' ? a.job.workMode : null,
-    a.job.requiredYears ? `${a.job.requiredYears}+ yrs req` : null,
-    a.job.compensation || null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
 
   container.innerHTML = `
     <div class="score-hero-card">
       <div class="role-context-bar">
         <div class="role-context-title">
           ${escapeHtml(a.job.roleTitle)} <span style="color:var(--text-muted);font-weight:500;">@ ${escapeHtml(a.job.company)}</span>
-          ${roleMeta ? `<span style="font-size:11.5px;color:var(--text-muted);font-weight:500;"> · ${escapeHtml(roleMeta)}</span>` : ''}
         </div>
-        <span class="engine-tag">${state.usedExecuta ? '⚡ Cloud Executa v1.0.6' : '✓ Deterministic Engine v1.0.6'}</span>
+        <span class="stats-pill">${escapeHtml(a.job.workMode !== 'Unspecified' ? a.job.workMode : 'Role Check')}</span>
       </div>
       <div class="score-hero">
         <div class="gauge-wrap">
-          <svg class="gauge-svg" viewBox="0 0 112 112">
-            <circle class="gauge-track" cx="56" cy="56" r="46"></circle>
-            <circle class="gauge-fill" cx="56" cy="56" r="46" style="stroke:${ringColor}" stroke-dasharray="${circumference.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"></circle>
+          <svg class="gauge-svg" viewBox="0 0 110 110">
+            <circle class="gauge-track" cx="55" cy="55" r="44"></circle>
+            <circle class="gauge-fill" cx="55" cy="55" r="44" style="stroke:${ringColor}" stroke-dasharray="${circumference.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"></circle>
           </svg>
           <div class="gauge-center">
             <span class="gauge-score">${a.matchScore}</span>
@@ -735,7 +794,7 @@ function renderMatchTab(container) {
         </div>
         <div class="breakdown-list">
           <div class="metric-item">
-            <div class="metric-head"><span>Hard Skills (45%)</span><span>${a.breakdown.hardSkills}%</span></div>
+            <div class="metric-head"><span>Skills Match (45%)</span><span>${a.breakdown.hardSkills}%</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${a.breakdown.hardSkills}%"></div></div>
           </div>
           <div class="metric-item">
@@ -743,11 +802,11 @@ function renderMatchTab(container) {
             <div class="bar-track"><div class="bar-fill" style="width:${a.breakdown.mustHaveAlignment}%"></div></div>
           </div>
           <div class="metric-item">
-            <div class="metric-head"><span>XYZ Impact (20%)</span><span>${a.breakdown.impactQuantification}%</span></div>
+            <div class="metric-head"><span>Bullet Impact (20%)</span><span>${a.breakdown.impactQuantification}%</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${a.breakdown.impactQuantification}%"></div></div>
           </div>
           <div class="metric-item">
-            <div class="metric-head"><span>ATS Structure (10%)</span><span>${a.breakdown.atsReadiness}%</span></div>
+            <div class="metric-head"><span>Resume Format (10%)</span><span>${a.breakdown.atsReadiness}%</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${a.breakdown.atsReadiness}%"></div></div>
           </div>
         </div>
@@ -756,36 +815,59 @@ function renderMatchTab(container) {
 
     ${
       state.executiveSummary
-        ? `<div class="sub-card"><h3>Hiring-Bar Verdict ${state.usedExecuta ? '· <small style="color:var(--brand)">Executa Engine + Grounded Host LLM</small>' : ''}</h3><div class="prose-box">${escapeHtml(state.executiveSummary)}</div></div>`
+        ? `<div class="sub-card"><h3>Quick Takeaway</h3><div class="prose-box">${escapeHtml(state.executiveSummary)}</div></div>`
+        : ''
+    }
+
+    ${
+      deniedJdSkills.length > 0
+        ? `
+      <div class="sub-card denied-card">
+        <div class="sub-card-head">
+          <h3 style="color:var(--danger);">Explicitly Denied in Resume — 0 Match Credit (${deniedJdSkills.length})</h3>
+        </div>
+        <p class="helper-note" style="color:var(--text-secondary);">
+          Your resume explicitly states you do not have these skills. They receive <strong>0 credit</strong> in your score and exported report.
+        </p>
+        <div class="chip-wrap">
+          ${deniedJdSkills
+            .map((s) => {
+              const ref = formatLineCite('Res', s.deniedLines);
+              return `<span class="skill-chip denied" title="${escapeHtml(s.evidenceSnippet || 'Explicitly denied in resume')}">✕ ${escapeHtml(s.label)} ${ref ? `<span class="cite-tag">Denied ${escapeHtml(ref)}</span>` : ''}</span>`;
+            })
+            .join('')}
+        </div>
+      </div>`
         : ''
     }
 
     <div class="sub-card">
       <div class="sub-card-head">
-        <h3>Missing Must-Have Keywords (${a.keywords.missingMustHave.length})</h3>
-        <span style="font-size:11.5px;color:var(--text-muted);">Cited by JD line · Click to add if verified</span>
-      </div>
-      <div class="chip-wrap">${missingMustHtml}</div>
-    </div>
-
-    <div class="sub-card">
-      <div class="sub-card-head">
-        <h3>Verified Matched Must-Have Skills (${a.keywords.matchedMustHave.length})</h3>
-        <span style="font-size:11.5px;color:var(--text-muted);">Cross-referenced: Resume L# ↔ JD L#</span>
+        <h3>Matched Must-Have Skills (${a.keywords.matchedMustHave.length})</h3>
+        <span class="stats-pill">Resume L# ↔ JD L#</span>
       </div>
       <div class="chip-wrap">${matchedMustHtml}</div>
     </div>
 
+    <div class="sub-card">
+      <div class="sub-card-head">
+        <h3>Missing Must-Have Skills (${unmentionedMissingMust.length})</h3>
+        <span class="stats-pill">Only add if you truly have it</span>
+      </div>
+      <div class="chip-wrap">${missingMustHtml}</div>
+    </div>
+
     ${
       bonusHtml
-        ? `<div class="sub-card"><h3>Preferred / Bonus Differentiators</h3><div class="chip-wrap">${bonusHtml}</div></div>`
+        ? `<div class="sub-card"><h3>Nice-to-Have / Bonus Skills</h3><div class="chip-wrap">${bonusHtml}</div></div>`
         : ''
     }
 
     <div class="sub-card">
-      <h3>Priority Tailoring Actions</h3>
+      <h3>Next Steps to Improve</h3>
       <div class="priority-list">
         ${a.topPriorities
+          .slice(0, 4)
           .map(
             (p) => `
           <div class="priority-row ${escapeHtml(p.severity)}">
@@ -796,21 +878,10 @@ function renderMatchTab(container) {
           .join('')}
       </div>
     </div>
-
-    <div class="sub-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:var(--bg-elevated);">
-      <div style="font-size:12px;color:var(--text-secondary);">
-        <strong>Data &amp; Rubric Transparency:</strong> Scored deterministically against ${a.methodology?.taxonomySkillsCount || 65}+ open skill definitions &amp; Google XYZ impact criteria.
-      </div>
-      <button type="button" class="btn btn-soft" id="openSourcesFromMatchBtn">Inspect Sources &amp; Verification →</button>
-    </div>
   `;
 
   container.querySelectorAll('[data-add-skill]').forEach((btn) => {
     btn.addEventListener('click', () => insertMissingSkillIntoResume(btn.dataset.addSkill));
-  });
-  el('openSourcesFromMatchBtn')?.addEventListener('click', () => {
-    state.activeTab = 'sources';
-    renderWorkspace();
   });
 }
 
@@ -819,57 +890,59 @@ function renderBulletsTab(container) {
   const rewriteMap = new Map(state.aiRewrites.map((r) => [String(r.original || '').trim(), r]));
 
   container.innerHTML = `
-    <div class="sub-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+    <div class="polish-toolbar">
       <div>
-        <h3 style="margin-bottom:2px;">Google XYZ Formula Bullet Audit &amp; Grounded Diffs</h3>
-        <span style="font-size:12px;color:var(--text-secondary);">Rubric source: Laszlo Bock (<em>Work Rules!</em>) — <code>Accomplished [X] as measured by [Y], by doing [Z]</code>. Missing numbers use explicit <code>[X%]</code> slots (zero fabrication).</span>
+        <strong style="font-size:14px;">Fact-Checked Bullet Polish</strong>
+        <div class="helper-note" style="margin:2px 0 0 0;">Tightens wording using <strong>only</strong> facts already in your resume — never adds invented skills or experience.</div>
       </div>
-      <button type="button" class="btn btn-primary" id="retailorBulletsBtn" ${state.busy ? 'disabled' : ''}>✨ Refresh AI Bullet Diffs</button>
+      <div class="polish-actions">
+        <button type="button" class="btn btn-primary" id="retailorBulletsBtn" ${state.busy ? 'disabled' : ''}>✨ Suggest Edits</button>
+        <button type="button" class="btn" id="undoEditBtn" ${state.resumeHistory.length === 0 ? 'disabled' : ''}>↩ Undo (${state.resumeHistory.length})</button>
+        <button type="button" class="btn btn-soft" id="copyResumeTopBtn">📋 Copy Resume</button>
+      </div>
     </div>
 
-    ${a.bulletAudits
-      .map((b, idx) => {
-        const proposal = rewriteMap.get(b.text.trim());
-        const lenOk = b.wordCount >= 10 && b.wordCount <= 38;
-        return `
-        <div class="bullet-card">
-          <div class="bullet-top">
-            <span style="font-size:12px;font-weight:700;color:var(--text-secondary);">
-              <span class="cite-tag">Resume L${b.lineNumber}</span> · ${escapeHtml(b.section.toUpperCase())} · ${b.wordCount} words
-            </span>
-            <span class="score-pill ${b.tier}">XYZ Score: ${b.score}/100</span>
-          </div>
-          <div class="rubric-checks">
-            <span class="rubric-pill ${b.hasStrongVerb && !b.hasWeakOpener ? 'pass' : 'warn'}">${b.hasStrongVerb && !b.hasWeakOpener ? '✓ Action Verb' : '⚠ Action Verb'}</span>
-            <span class="rubric-pill ${b.hasMetric ? 'pass' : 'warn'}">${b.hasMetric ? '✓ Quantified [Y]' : '⚠ Needs Metric [Y]'}</span>
-            <span class="rubric-pill ${lenOk ? 'pass' : 'warn'}">${lenOk ? '✓ Scan Length' : '⚠ Length'}</span>
-            <span class="rubric-pill ${b.matchedTargets.length > 0 ? 'pass' : ''}">${b.matchedTargets.length > 0 ? `✓ JD Terms (${b.matchedTargets.length})` : 'JD Terms: 0'}</span>
-          </div>
-          <p class="bullet-orig">${escapeHtml(b.text)}</p>
-          ${
-            b.issues.length
-              ? `<ul class="bullet-issues">${b.issues.map((iss) => `<li>${escapeHtml(iss)}</li>`).join('')}</ul>`
-              : `<div style="font-size:12px;color:var(--success);font-weight:600;">✓ Verified ownership verb + measurable impact</div>`
-          }
-          ${
-            proposal
-              ? `
-            <div class="diff-proposal">
-              <div style="font-size:11.5px;font-weight:700;color:var(--brand);margin-bottom:4px;">
-                PROPOSED GROUNDED REWRITE · <span style="color:var(--text-muted);font-weight:600;">Anchored to Resume L${b.lineNumber}${state.dataProvenance.lastLlmModel ? ` · ${escapeHtml(state.dataProvenance.lastLlmModel)}` : ''}</span>
-              </div>
-              <p>${escapeHtml(proposal.rewritten)}</p>
-              ${proposal.rationale ? `<div class="diff-rationale">${escapeHtml(proposal.rationale)}</div>` : ''}
-              <button type="button" class="btn btn-primary" data-apply-idx="${idx}">✓ Apply Rewrite to Resume L${b.lineNumber}</button>
-            </div>`
-              : ''
-          }
-        </div>`;
-      })
-      .join('')}
+    ${
+      a.bulletAudits.length === 0
+        ? `<div class="sub-card"><p class="helper-note" style="margin:0;">No bullet points found in your resume yet. Start experience lines with <code>- </code> to get instant polish suggestions.</p></div>`
+        : a.bulletAudits
+            .map((b, idx) => {
+              const proposal = rewriteMap.get(b.text.trim());
+              const tierLabel = b.tier === 'strong' ? 'Strong' : b.tier === 'moderate' ? 'Good' : 'Needs Polish';
+              return `
+              <div class="bullet-card">
+                <div class="bullet-top">
+                  <span style="font-size:12px;font-weight:700;color:var(--text-secondary);">
+                    <span class="cite-tag">Line ${b.lineNumber}</span> · ${b.wordCount} words
+                  </span>
+                  <span class="score-pill ${b.tier}">${tierLabel} · ${b.score}/100</span>
+                </div>
+                <p class="bullet-orig">${escapeHtml(b.text)}</p>
+                ${
+                  b.issues.length
+                    ? `<ul class="bullet-issues">${b.issues.map((iss) => `<li>${escapeHtml(iss)}</li>`).join('')}</ul>`
+                    : `<div style="font-size:12px;color:var(--success);font-weight:600;">✓ Clear verb &amp; measurable detail</div>`
+                }
+                ${
+                  proposal
+                    ? `
+                  <div class="diff-proposal">
+                    <span class="diff-badge">✓ FACT-CHECKED SUGGESTION · PRESERVES YOUR SOURCE FACTS</span>
+                    <p>${escapeHtml(proposal.rewritten)}</p>
+                    ${proposal.rationale ? `<div class="diff-rationale">${escapeHtml(proposal.rationale)}</div>` : ''}
+                    <button type="button" class="btn btn-primary" data-apply-idx="${idx}">✓ Apply to Line ${b.lineNumber}</button>
+                  </div>`
+                    : ''
+                }
+              </div>`;
+            })
+            .join('')
+    }
   `;
 
   el('retailorBulletsBtn')?.addEventListener('click', runFullAnalysisAndAiTailor);
+  el('undoEditBtn')?.addEventListener('click', undoLastResumeEdit);
+  el('copyResumeTopBtn')?.addEventListener('click', copyCurrentResume);
 
   container.querySelectorAll('[data-apply-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -878,15 +951,27 @@ function renderBulletsTab(container) {
       const proposal = rewriteMap.get(bullet?.text?.trim());
       if (!bullet || !proposal) return;
 
-      const res = replaceBulletInResume(state.resumeText, bullet.text, proposal.rewritten);
-      if (res.replaced) {
-        state.resumeText = res.resumeText;
+      const checkRes = applyVerifiedBulletRewrite({
+        resumeText: state.resumeText,
+        originalBullet: bullet.text,
+        newBullet: proposal.rewritten,
+        jdText: state.jdText,
+      });
+
+      if (checkRes.blocked) {
+        showToast(`Blocked edit to protect resume accuracy: ${checkRes.violations[0]}`, 'error');
+        return;
+      }
+
+      if (checkRes.replaced) {
+        pushResumeSnapshot();
+        state.resumeText = checkRes.resumeText;
         el('resumeInput').value = state.resumeText;
         state.aiRewrites = state.aiRewrites.filter((r) => r.original.trim() !== bullet.text.trim());
         runDeterministicScoreOnly();
         bridge.saveState(state);
         showToast(
-          `Applied rewrite to Resume Line ${bullet.lineNumber}! Updated ATS Match Score: ${state.analysis.matchScore}/100.`,
+          `Applied fact-checked edit to Line ${bullet.lineNumber}! Score: ${state.analysis.matchScore}/100 (click Undo anytime).`,
           'success',
         );
       }
@@ -894,151 +979,134 @@ function renderBulletsTab(container) {
   });
 }
 
-function renderIntelTab(container) {
+function renderPrepTab(container) {
   const intel = state.companyIntel;
-  container.innerHTML = `
-    <div class="sub-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-      <div>
-        <h3 style="margin-bottom:2px;">Live Company &amp; Hiring-Team Intelligence</h3>
-        <span style="font-size:12px;color:var(--text-secondary);">Retrieves live public sources via <code>anna.web.search</code> with numbered inline citations <code>[1]</code>, <code>[2]</code>.</span>
-      </div>
-      <button type="button" class="btn btn-primary" id="runIntelBtn" ${state.busy ? 'disabled' : ''}>🌐 Run Live Company Intel</button>
-    </div>
+  const kit = state.prepKit;
+  const targetCompany = state.companyName || state.analysis?.job?.company || 'Target Company';
+  const dmWords = kit?.coldDm ? kit.coldDm.trim().split(/\s+/).length : 0;
 
-    ${
-      intel
-        ? `
-      <div class="verification-banner ${intel.verificationMode === 'live_web_cited' ? 'verified' : 'inferred'}">
-        ${
-          intel.verificationMode === 'live_web_cited'
-            ? `<strong>✓ Verified Live Web Citations (${intel.sources.length} sources):</strong> Retrieved via <code>anna.web.search</code>${intel.query ? ` for query <code>${escapeHtml(intel.query)}</code>` : ''} at ${escapeHtml(formatShortTime(intel.retrievedAt))}. Click any citation below to verify the original page.`
-            : `<strong>⚠ JD-Only Structural Analysis (0 External Web Citations):</strong> Generated strictly from the job posting text in your workspace. Connect Anna AI OS with live web access to attach external web citations.`
-        }
-      </div>
-      <div class="sub-card">
-        <h3>Company &amp; Role Snapshot</h3>
-        <div class="prose-box">${escapeHtml(intel.companySnapshot)}</div>
-      </div>
-      <div class="sub-card">
-        <h3>What the Hiring Manager Optimizes For</h3>
-        <div class="priority-list">
-          ${intel.priorities.map((p) => `<div class="priority-row"><span>${escapeHtml(p)}</span></div>`).join('')}
+  container.innerHTML = `
+    <div class="sub-card">
+      <div class="sub-card-head">
+        <div>
+          <h3>Company Research &amp; Smart Questions</h3>
+          <p class="helper-note" style="margin:2px 0 0 0;">Look up <strong>${escapeHtml(targetCompany)}</strong> with clickable web citations so you sound prepared.</p>
         </div>
-      </div>
-      <div class="sub-card">
-        <h3>High-Signal Reverse-Interview Questions</h3>
-        <div class="priority-list">
-          ${intel.questions.map((q) => `<div class="priority-row"><strong>“${escapeHtml(q)}”</strong></div>`).join('')}
-        </div>
+        <button type="button" class="btn btn-primary" id="runIntelBtn" ${state.busy ? 'disabled' : ''}>🌐 Research Company</button>
       </div>
       ${
-        intel.sources?.length
-          ? `<div class="sub-card">
-              <h3>Verified Web Citations (${intel.sources.length})</h3>
-              <div class="source-links">
-                ${intel.sources
-                  .map(
-                    (s, idx) => `
-                  <a class="source-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">
-                    <div class="source-link-head">
-                      <span class="cite-num">[${idx + 1}]</span>
-                      <span class="domain-pill">${escapeHtml(extractDomain(s.url))}</span>
-                      <strong style="color:var(--info);">${escapeHtml(s.title || s.url)} ↗</strong>
-                    </div>
-                    <div style="color:var(--text-secondary);font-size:12px;">${escapeHtml((s.snippet || '').slice(0, 190))}</div>
-                  </a>`,
-                  )
-                  .join('')}
-              </div>
-            </div>`
-          : ''
-      }`
-        : `<div class="sub-card"><p style="margin:0;color:var(--text-secondary);">Click <strong>Run Live Company Intel</strong> above to query live public web sources for <strong>${escapeHtml(state.companyName || state.analysis?.job?.company || 'this company')}</strong> and attach verifiable URL citations.</p></div>`
-    }
+        intel
+          ? `
+        <div class="verification-banner ${intel.verificationMode === 'live_web_cited' ? 'verified' : 'inferred'}">
+          ${
+            intel.verificationMode === 'live_web_cited'
+              ? `<strong>✓ Verified Live Web Sources (${intel.sources.length}):</strong> Fetched via <code>anna.web.search</code> at ${escapeHtml(formatShortTime(intel.retrievedAt))}.`
+              : `<strong>JD-Only Brief (0 external web links):</strong> Based solely on your pasted job description.`
+          }
+        </div>
+        <div class="prose-box" style="margin-bottom:10px;">${escapeHtml(intel.companySnapshot)}</div>
+        <div class="priority-list" style="margin-bottom:10px;">
+          ${intel.questions.map((q) => `<div class="priority-row"><strong>Ask interviewer: “${escapeHtml(q)}”</strong></div>`).join('')}
+        </div>
+        ${
+          intel.sources?.length
+            ? `<div class="source-links">${intel.sources
+                .map(
+                  (s, idx) => `
+                <a class="source-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">
+                  <div class="source-link-head">
+                    <span class="cite-num">[${idx + 1}]</span>
+                    <span class="domain-pill">${escapeHtml(extractDomain(s.url))}</span>
+                    <strong style="color:var(--info);">${escapeHtml(s.title || s.url)} ↗</strong>
+                  </div>
+                  <div style="color:var(--text-secondary);font-size:12px;">${escapeHtml((s.snippet || '').slice(0, 160))}</div>
+                </a>`,
+                )
+                .join('')}</div>`
+            : ''
+        }`
+          : `<p class="helper-note" style="margin:4px 0 0 0;">Click <strong>Research Company</strong> to pull key talking points and reverse-interview questions.</p>`
+      }
+    </div>
+
+    <div class="sub-card">
+      <div class="sub-card-head">
+        <div>
+          <h3>Outreach Note &amp; Interview Practice</h3>
+          <p class="helper-note" style="margin:2px 0 0 0;">Short hiring-manager message + likely interview questions anchored to your real resume.</p>
+        </div>
+        <button type="button" class="btn btn-soft" id="runPrepBtn" ${state.busy ? 'disabled' : ''}>🎯 Draft Prep Kit</button>
+      </div>
+      ${
+        kit
+          ? `
+        <div style="margin-top:8px;">
+          <div class="sub-card-head">
+            <strong style="font-size:12.5px;">Short Hiring Manager Note (${dmWords} words)</strong>
+            <button type="button" class="btn btn-ghost" id="copyDmBtn">📋 Copy Note</button>
+          </div>
+          <div class="prose-box" style="margin-bottom:10px;">${escapeHtml(kit.coldDm)}</div>
+          <strong style="font-size:12.5px;display:block;margin-bottom:6px;">Likely Interview Questions</strong>
+          ${kit.interviewQuestions
+            .map(
+              (q, i) => `
+            <div class="bullet-card">
+              <p class="bullet-orig"><strong>Q${i + 1}: ${escapeHtml(q.question)}</strong></p>
+              <div style="font-size:12px;color:var(--text-secondary);margin-bottom:3px;"><strong>What they check:</strong> ${escapeHtml(q.whatTheyTest)}</div>
+              <div style="font-size:12px;color:var(--brand);"><strong>Your resume anchor:</strong> ${escapeHtml(q.storyAnchor)}</div>
+            </div>`,
+            )
+            .join('')}
+        </div>`
+          : `<p class="helper-note" style="margin:4px 0 0 0;">Click <strong>Draft Prep Kit</strong> to generate a concise outreach DM and tailored interview prompts.</p>`
+      }
+    </div>
   `;
 
   el('runIntelBtn')?.addEventListener('click', runCompanyIntel);
-}
-
-function renderPrepTab(container) {
-  const kit = state.prepKit;
-  const dmWords = kit?.coldDm ? kit.coldDm.trim().split(/\s+/).length : 0;
-  container.innerHTML = `
-    <div class="sub-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-      <div>
-        <h3 style="margin-bottom:2px;">Hiring Manager Cold DM &amp; Role-Specific Interview Prep</h3>
-        <span style="font-size:12px;color:var(--text-secondary);">Grounded strictly in your resume bullets &amp; target JD requirements (zero fabricated credentials).</span>
-      </div>
-      <button type="button" class="btn btn-primary" id="runPrepBtn" ${state.busy ? 'disabled' : ''}>🎯 Generate Outreach &amp; Prep Kit</button>
-    </div>
-
-    ${
-      kit
-        ? `
-      <div class="sub-card">
-        <div class="field-label-row" style="margin-bottom:6px;">
-          <h3 style="margin:0;">Hiring Manager Cold DM / Email (${dmWords} words)</h3>
-          <button type="button" class="btn btn-soft" id="copyDmBtn">Copy DM</button>
-        </div>
-        <div class="prose-box">${escapeHtml(kit.coldDm)}</div>
-      </div>
-      <div class="sub-card">
-        <h3>Cover Letter Opening Hook</h3>
-        <div class="prose-box">${escapeHtml(kit.coverHook)}</div>
-      </div>
-      <div class="sub-card">
-        <h3>Likely Interview Questions &amp; Verified Resume Story Anchors</h3>
-        ${kit.interviewQuestions
-          .map(
-            (q, i) => `
-          <div class="bullet-card">
-            <p class="bullet-orig"><strong>Q${i + 1}: ${escapeHtml(q.question)}</strong></p>
-            <div style="font-size:12px;color:var(--text-secondary);margin-bottom:4px;"><strong>Signal tested:</strong> ${escapeHtml(q.whatTheyTest)}</div>
-            <div style="font-size:12px;color:var(--brand);"><strong>Verified resume anchor:</strong> ${escapeHtml(q.storyAnchor)}</div>
-          </div>`,
-          )
-          .join('')}
-      </div>`
-        : `<div class="sub-card"><p style="margin:0;color:var(--text-secondary);">Click <strong>Generate Outreach &amp; Prep Kit</strong> to draft a concise hiring-manager note and role-specific interview rubric anchored to your resume.</p></div>`
-    }
-  `;
-
   el('runPrepBtn')?.addEventListener('click', runOutreachAndInterviewKit);
   el('copyDmBtn')?.addEventListener('click', async () => {
     if (!kit?.coldDm) return;
     await navigator.clipboard?.writeText(kit.coldDm);
-    showToast('Copied Cold DM to clipboard!', 'success');
+    showToast('Copied outreach note to clipboard!', 'success');
   });
 }
 
 function renderExportTab(container) {
+  const jdProv = state.dataProvenance?.jd || {};
+  const resProv = state.dataProvenance?.resume || {};
+  const allCitations = [
+    ...(jdProv.citations || []).map((c) => ({ ...c, kind: 'Job URL' })),
+    ...(state.companyIntel?.sources || []).map((c) => ({ ...c, kind: 'Company Search' })),
+  ];
+
   const scorecardMd = buildScorecardMarkdown(state.analysis, {
     executiveSummary: state.executiveSummary,
     companyBrief: state.companyIntel?.companySnapshot,
-    citations: [
-      ...(state.dataProvenance?.jd?.citations || []),
-      ...(state.companyIntel?.sources || []),
-    ],
+    citations: allCitations,
     outreachNote: state.prepKit?.coldDm,
-    jdProvenanceLabel: state.dataProvenance?.jd?.sourceUrl
-      ? `${state.dataProvenance.jd.label} (${state.dataProvenance.jd.sourceUrl})`
-      : state.dataProvenance?.jd?.label,
-    resumeProvenanceLabel: state.dataProvenance?.resume?.label,
+    jdProvenanceLabel: jdProv.sourceUrl ? `${jdProv.label} (${jdProv.sourceUrl})` : jdProv.label,
+    resumeProvenanceLabel: resProv.label,
   });
 
   container.innerHTML = `
     <div class="sub-card">
-      <h3>Export Tailored Resume &amp; Cited Evidence Report</h3>
-      <div class="cta-bar">
-        <button type="button" class="btn btn-primary" id="downloadMdBtn">⬇ Resume (.md)</button>
+      <h3>Export Tailored Resume &amp; Report</h3>
+      <div class="cta-bar" style="margin-top:8px;">
+        <button type="button" class="btn btn-primary" id="copyResumeExportBtn">📋 Copy Resume</button>
+        <button type="button" class="btn" id="downloadMdBtn">⬇ Resume (.md)</button>
         <button type="button" class="btn" id="downloadTxtBtn">⬇ Plain ATS (.txt)</button>
-        <button type="button" class="btn" id="downloadReportBtn">⬇ Evidence Scorecard (.md)</button>
-        <button type="button" class="btn btn-soft" id="sendChatArtifactBtn">💬 Send Card to Anna Chat</button>
+        <button type="button" class="btn" id="downloadReportBtn">⬇ Scorecard (.md)</button>
+        <button type="button" class="btn btn-soft" id="sendChatArtifactBtn">💬 Send to Anna Chat</button>
       </div>
+      <details class="scorecard-details">
+        <summary>Preview full exported scorecard Markdown</summary>
+        <div class="prose-box" id="scorecardPreviewBox">${escapeHtml(scorecardMd)}</div>
+      </details>
     </div>
 
     <div class="sub-card">
-      <h3>Saved Job Applications (${state.savedApplications.length})</h3>
+      <h3>Saved Applications (${state.savedApplications.length})</h3>
       ${
         state.savedApplications.length
           ? state.savedApplications
@@ -1056,13 +1124,50 @@ function renderExportTab(container) {
             </div>`,
               )
               .join('')
-          : `<p style="margin:0;font-size:12.5px;color:var(--text-muted);">No saved applications yet. Click <strong>Save to Tracker</strong> on the left panel to bookmark tailored versions across sessions.</p>`
+          : `<p class="helper-note" style="margin:0;">Click <strong>Save Role</strong> on the left to bookmark tailored versions for each application.</p>`
       }
     </div>
 
-    <div class="sub-card">
-      <h3>Live Scorecard &amp; Citations Preview</h3>
-      <div class="prose-box">${escapeHtml(scorecardMd)}</div>
+    <div class="sub-card" id="sourcesSection">
+      <h3>Data Sources, Citations &amp; Integrity Verification</h3>
+      <div class="audit-kv-list">
+        <div class="audit-kv-row">
+          <strong>Active Job Posting Source</strong>
+          <div>
+            ${escapeHtml(jdProv.label || 'Direct Input')} · <em>${escapeHtml(jdProv.pipeline || 'Manual Paste')}</em>
+            ${jdProv.verifiedAt ? ` · ${escapeHtml(formatShortTime(jdProv.verifiedAt))}` : ''}
+            ${jdProv.sourceUrl ? `<br/><a class="prov-link" href="${escapeHtml(jdProv.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(jdProv.sourceUrl)} ↗</a>` : ''}
+          </div>
+        </div>
+        <div class="audit-kv-row">
+          <strong>Resume Privacy &amp; Honest Matching Guarantee</strong>
+          <div>
+            Stored privately in your browser / Anna Storage. <strong>Negation-aware matching</strong> ensures skills explicitly denied in your resume receive strictly <strong>0 match credit</strong> in both the UI and exported scorecard. <strong>Fact-preservation guardrails</strong> block any rewrite that introduces skills, numbers, or work experience absent from your source resume.
+          </div>
+        </div>
+        <div class="audit-kv-row">
+          <strong>Scoring Methodology &amp; References</strong>
+          <div>
+            Deterministic Engine v${escapeHtml(state.analysis?.methodology?.engineVersion || '1.0.7')} · Weighted <code>45%</code> Skills / <code>25%</code> Must-Haves / <code>20%</code> Google XYZ Impact (Laszlo Bock, <em>Work Rules!</em>) / <code>10%</code> ATS Structure · Open 65+ skill catalog (<code>src/core/taxonomy.js</code>). Demo presets are labeled synthetic fixtures.
+          </div>
+        </div>
+      </div>
+      ${
+        allCitations.length
+          ? `<div class="source-links">${allCitations
+              .map(
+                (c, idx) => `
+              <a class="source-link" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">
+                <div class="source-link-head">
+                  <span class="cite-num">[${idx + 1}]</span>
+                  <span class="domain-pill">${escapeHtml(extractDomain(c.url))}</span>
+                  <strong style="color:var(--info);">${escapeHtml(c.title || c.url)} ↗</strong>
+                </div>
+              </a>`,
+              )
+              .join('')}</div>`
+          : ''
+      }
     </div>
   `;
 
@@ -1076,17 +1181,18 @@ function renderExportTab(container) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  el('copyResumeExportBtn')?.addEventListener('click', copyCurrentResume);
   el('downloadMdBtn')?.addEventListener('click', () => {
     triggerDownload('tailored-resume.md', exportAtsResume(state.resumeText, 'markdown'));
     showToast('Downloaded tailored-resume.md', 'success');
   });
   el('downloadTxtBtn')?.addEventListener('click', () => {
     triggerDownload('tailored-resume-ats.txt', exportAtsResume(state.resumeText, 'plain'));
-    showToast('Downloaded parser-safe tailored-resume-ats.txt', 'success');
+    showToast('Downloaded tailored-resume-ats.txt', 'success');
   });
   el('downloadReportBtn')?.addEventListener('click', () => {
     triggerDownload('rolefit-scorecard.md', scorecardMd);
-    showToast('Downloaded cited rolefit-scorecard.md', 'success');
+    showToast('Downloaded rolefit-scorecard.md', 'success');
   });
   el('sendChatArtifactBtn')?.addEventListener('click', async () => {
     const sent = await bridge.shareScorecardToChat(
@@ -1096,15 +1202,16 @@ function renderExportTab(container) {
         company: state.analysis.job.company,
         matchScore: state.analysis.matchScore,
         grade: state.analysis.grade,
-        jdSourceUrl: state.dataProvenance?.jd?.sourceUrl || null,
+        jdSourceUrl: jdProv.sourceUrl || null,
         missingMustHave: state.analysis.keywords.missingMustHave.map((s) => s.label),
+        deniedSkills: (state.analysis.keywords.deniedSkills || []).map((s) => s.label),
       },
     );
     if (sent) {
       showToast('Posted RoleFit Scorecard card into your Anna conversation!', 'success');
     } else {
       await navigator.clipboard?.writeText(scorecardMd);
-      showToast('Copied RoleFit Scorecard Markdown to clipboard (open inside Anna Chat to post cards directly).', 'info');
+      showToast('Copied Scorecard Markdown to clipboard.', 'info');
     }
   });
 
@@ -1117,10 +1224,11 @@ function renderExportTab(container) {
       state.companyName = item.companyName;
       state.jdText = item.jdText;
       state.resumeText = item.resumeText;
+      state.resumeHistory = [];
       state.dataProvenance.jd = {
         kind: item.sourceUrl ? 'verified_url' : 'user',
-        label: item.sourceUrl ? `Saved Role (${extractDomain(item.sourceUrl)})` : `Saved Role (${item.companyName})`,
-        pipeline: 'Restored from Anna Persistent Tracker',
+        label: item.sourceUrl ? `Saved (${extractDomain(item.sourceUrl)})` : `Saved (${item.companyName})`,
+        pipeline: 'Restored from Tracker',
         sourceUrl: item.sourceUrl || '',
         verifiedAt: item.savedDate,
         citations: item.sourceUrl ? [{ title: `${item.roleTitle} @ ${item.companyName}`, url: item.sourceUrl, snippet: '' }] : [],
@@ -1128,7 +1236,7 @@ function renderExportTab(container) {
       syncInputsFromState();
       runDeterministicScoreOnly();
       renderPresetButtons();
-      showToast(`Restored saved application: ${item.roleTitle} @ ${item.companyName}`, 'info');
+      showToast(`Loaded saved role: ${item.roleTitle} @ ${item.companyName}`, 'info');
     });
   });
 
@@ -1141,116 +1249,10 @@ function renderExportTab(container) {
   });
 }
 
-function renderSourcesTab(container) {
-  const a = state.analysis;
-  const jdProv = state.dataProvenance?.jd || {};
-  const resProv = state.dataProvenance?.resume || {};
-  const allCitations = [
-    ...(jdProv.citations || []).map((c) => ({ ...c, kind: 'Job Posting Extraction' })),
-    ...(state.companyIntel?.sources || []).map((c) => ({ ...c, kind: 'Company Web Search (anna.web.search)' })),
-  ];
-
-  container.innerHTML = `
-    <div class="sub-card">
-      <h3>1. Active Session Data Provenance &amp; Verification</h3>
-      <p style="margin:0 0 10px 0;font-size:12.5px;color:var(--text-secondary);">
-        Every data input and model call in RoleFit Studio is tracked below so you can verify where numbers, skills, and company facts originate.
-      </p>
-      <div class="audit-kv-list">
-        <div class="audit-kv-row">
-          <strong>Target Job Posting Source</strong>
-          <div>
-            ${escapeHtml(jdProv.label || 'Direct Workspace Input')} · <em>${escapeHtml(jdProv.pipeline || 'Manual Paste')}</em>
-            ${jdProv.verifiedAt ? ` · Verified <code>${escapeHtml(formatShortTime(jdProv.verifiedAt))}</code>` : ''}
-            ${jdProv.sourceUrl ? `<br/><a class="prov-link" href="${escapeHtml(jdProv.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(jdProv.sourceUrl)} ↗</a>` : ''}
-          </div>
-        </div>
-        <div class="audit-kv-row">
-          <strong>Candidate Resume Source &amp; Privacy</strong>
-          <div>
-            ${escapeHtml(resProv.label || 'User Master Resume')} · <em>${escapeHtml(resProv.pipeline || 'Local / Anna Storage')}</em> · Never uploaded to third-party ATS trackers.
-          </div>
-        </div>
-        <div class="audit-kv-row">
-          <strong>Scoring &amp; AI Runtime Provenance</strong>
-          <div>
-            ATS Engine: <code>${state.usedExecuta ? 'Cloud Agent Executa (rolefit-engine v1.0.6)' : 'Local Deterministic Core (v1.0.6)'}</code>
-            · Host LLM: <code>${escapeHtml(state.dataProvenance?.lastLlmModel || (bridge.connected ? 'Ready (anna.llm.complete)' : 'Offline — deterministic mode'))}</code>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="sub-card">
-      <h3>2. External Web Citations Retrieved in Session (${allCitations.length})</h3>
-      ${
-        allCitations.length
-          ? `<div class="source-links">
-              ${allCitations
-                .map(
-                  (c, idx) => `
-                <a class="source-link" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">
-                  <div class="source-link-head">
-                    <span class="cite-num">[${idx + 1}]</span>
-                    <span class="domain-pill">${escapeHtml(extractDomain(c.url))}</span>
-                    <span class="mini-pill">${escapeHtml(c.kind)}</span>
-                    <strong style="color:var(--info);">${escapeHtml(c.title || c.url)} ↗</strong>
-                  </div>
-                  ${c.snippet ? `<div style="color:var(--text-secondary);font-size:12px;">${escapeHtml(String(c.snippet).slice(0, 190))}</div>` : ''}
-                </a>`,
-                )
-                .join('')}
-            </div>`
-          : `<p style="margin:0;font-size:12.5px;color:var(--text-muted);">No external URLs fetched yet in this session. Extract a live LinkedIn/ATS job link on the left or click <strong>Run Live Company Intel</strong> to populate verified external URL citations here.</p>`
-      }
-    </div>
-
-    <div class="sub-card">
-      <h3>3. How Data Is Provided, Cited &amp; Verified</h3>
-      <div class="audit-kv-list">
-        <div class="audit-kv-row">
-          <strong>A. Multi-Tier Job Link Extraction &amp; Authwall Verification</strong>
-          <div>When you extract a job URL, RoleFit normalizes LinkedIn (<code>/jobs/view</code>, <code>?currentJobId=</code>, <code>/jobs/search</code>), Greenhouse, Lever, Ashby, and Workday links, queries public structured endpoints / Schema.org <code>JobPosting</code> JSON-LD via <code>rolefit-engine</code> + <code>anna.web.fetch</code>, rejects login/cookie walls automatically, and records the canonical source link &amp; timestamp.</div>
-        </div>
-        <div class="audit-kv-row">
-          <strong>B. Line-Level Skill &amp; Bullet Citations (Zero Black-Box Scoring)</strong>
-          <div>Every matched or missing skill chip displays exact 1-indexed line references (<code>Resume L# ↔ JD L#</code>) matched via boundary-safe alias regexes in open-source <code>src/core/taxonomy.js</code> (${a?.methodology?.taxonomySkillsCount || 65}+ canonical skills).</div>
-        </div>
-        <div class="audit-kv-row">
-          <strong>C. Grounded Company Web Search vs. Labeled Fallback</strong>
-          <div>Company Intel queries live public pages via <code>anna.web.search</code> and attaches numbered <code>[1]</code>, <code>[2]</code> URL cards. When offline or if zero web hits return, the UI explicitly labels the output as a <em>JD-Only Structural Analysis</em> rather than fabricating external news.</div>
-        </div>
-        <div class="audit-kv-row">
-          <strong>D. Anti-Hallucination Resume Rewrites</strong>
-          <div>AI bullet diffs are anchored to exact <code>Resume L#</code> lines. Whenever an impact metric is absent from your original draft, RoleFit inserts bracketed <code>[X%]</code> / <code>[N]</code> verification slots instead of inventing numbers, employers, or credentials.</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="sub-card">
-      <h3>4. Scoring Methodology &amp; Industry References</h3>
-      <div class="audit-kv-list">
-        <div class="audit-kv-row">
-          <strong>Weighted ATS Formula (0–100)</strong>
-          <div><code>45%</code> Hard Skills &amp; Domain Coverage · <code>25%</code> Must-Have vs. Nice-to-Have JD Alignment (2.2× core weight) · <code>20%</code> Bullet Impact &amp; Quantification · <code>10%</code> ATS Section &amp; Seniority Readiness.</div>
-        </div>
-        <div class="audit-kv-row">
-          <strong>Google XYZ Bullet Standard</strong>
-          <div>Based on Laszlo Bock's published Google People Operations guidance (<em>Work Rules!</em>, 2015): <em>“Accomplished [X] as measured by [Y], by doing [Z]”</em>, auditing lead action verbs, concrete metrics, 10–32 word scan length, and cliché avoidance.</div>
-        </div>
-        <div class="audit-kv-row">
-          <strong>Synthetic Demo Benchmarks Disclosure</strong>
-          <div>The three quick-start presets (<em>RunwayFlow</em>, <em>Linear-style</em>, <em>CloudScale</em>) are synthetic open-source test fixtures for instant evaluation and do not represent live job openings or real individuals.</div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
 function renderWorkspace() {
   if (!state.analysis) return;
 
-  ['match', 'bullets', 'intel', 'prep', 'export', 'sources'].forEach((tabKey) => {
+  ['match', 'bullets', 'prep', 'export'].forEach((tabKey) => {
     const btn = el(`tabBtn${tabKey.charAt(0).toUpperCase() + tabKey.slice(1)}`);
     if (btn) btn.classList.toggle('active', state.activeTab === tabKey);
   });
@@ -1258,10 +1260,8 @@ function renderWorkspace() {
   const body = el('tabBody');
   if (state.activeTab === 'match') renderMatchTab(body);
   else if (state.activeTab === 'bullets') renderBulletsTab(body);
-  else if (state.activeTab === 'intel') renderIntelTab(body);
   else if (state.activeTab === 'prep') renderPrepTab(body);
-  else if (state.activeTab === 'export') renderExportTab(body);
-  else renderSourcesTab(body);
+  else renderExportTab(body);
 }
 
 function applyIncomingPayload(payload) {
@@ -1271,7 +1271,7 @@ function applyIncomingPayload(payload) {
     state.jdText = String(payload.jdText);
     state.dataProvenance.jd = {
       kind: payload.sourceUrl ? 'verified_url' : 'user',
-      label: payload.sourceUrl ? `Anna Assistant (${extractDomain(payload.sourceUrl)})` : 'Synced from Anna Chat',
+      label: payload.sourceUrl ? `Anna (${extractDomain(payload.sourceUrl)})` : 'From Anna Chat',
       pipeline: 'Anna Entry Payload',
       sourceUrl: payload.sourceUrl || '',
       verifiedAt: new Date().toISOString(),
@@ -1282,32 +1282,29 @@ function applyIncomingPayload(payload) {
     state.resumeText = String(payload.resumeText);
     state.dataProvenance.resume = {
       kind: 'user',
-      label: 'Synced from Anna Assistant',
+      label: 'From Anna Chat',
       pipeline: 'Anna Entry Payload',
       verifiedAt: new Date().toISOString(),
     };
   }
   if (payload.roleTitle) state.roleTitle = String(payload.roleTitle);
   if (payload.company || payload.companyName) state.companyName = String(payload.company || payload.companyName);
-  if (payload.analysis && payload.analysis.matchScore !== undefined) {
-    state.analysis = payload.analysis;
-  }
   syncInputsFromState();
   renderPresetButtons();
   runDeterministicScoreOnly();
-  showToast('Synced role & resume context from Anna Assistant.', 'success');
+  showToast('Synced job & resume from Anna Assistant.', 'success');
 }
 
 async function handleExtractJobUrl() {
   const rawUrl = el('jobUrlInput').value.trim();
   if (!rawUrl) {
-    showToast('Paste a LinkedIn, Greenhouse, Lever, Ashby, or career job URL first.', 'error');
+    showToast('Paste a LinkedIn, Greenhouse, Lever, or career URL first.', 'error');
     return;
   }
   el('fetchUrlBtn').disabled = true;
   const origLabel = el('fetchUrlBtn').textContent;
-  el('fetchUrlBtn').textContent = state.lang === 'zh' ? '提取中…' : 'Extracting…';
-  showToast('Extracting job details & verifying source via RoleFit Cloud Engine…', 'info');
+  el('fetchUrlBtn').textContent = state.lang === 'zh' ? '抓取中…' : 'Fetching…';
+  showToast('Extracting job posting…', 'info');
 
   try {
     const page = await bridge.fetchJobUrl(rawUrl);
@@ -1320,7 +1317,7 @@ async function handleExtractJobUrl() {
     state.companyIntel = null;
     state.prepKit = null;
 
-    const provLabel = `${page.providerLabel || extractDomain(page.finalUrl || rawUrl)}${page.jobId ? ` (#${page.jobId})` : ''}`;
+    const provLabel = `${page.providerLabel || extractDomain(page.finalUrl || rawUrl)}${page.jobId ? ` #${page.jobId}` : ''}`;
     state.dataProvenance.jd = {
       kind: 'verified_url',
       label: provLabel,
@@ -1348,7 +1345,7 @@ async function handleExtractJobUrl() {
     runDeterministicScoreOnly();
     await bridge.saveState(state);
     showToast(
-      `Verified & extracted "${state.analysis.job.roleTitle}" @ ${state.analysis.job.company} (${page.content.length} chars) · Match: ${state.analysis.matchScore}/100`,
+      `Extracted "${state.analysis.job.roleTitle}" @ ${state.analysis.job.company} (${page.content.length} chars) · Match: ${state.analysis.matchScore}/100`,
       'success',
     );
   } catch (err) {
@@ -1387,16 +1384,12 @@ async function boot() {
   }
 
   const initialPayload = bridge.getInitialEntryPayload();
-  if (initialPayload) {
-    applyIncomingPayload(initialPayload);
-  }
+  if (initialPayload) applyIncomingPayload(initialPayload);
 
   applyLocaleLabels();
-  renderPresetButtons();
   syncInputsFromState();
   runDeterministicScoreOnly();
 
-  // Event listeners
   el('langToggleBtn').addEventListener('click', () => {
     state.lang = state.lang === 'en' ? 'zh' : 'en';
     applyLocaleLabels();
@@ -1408,8 +1401,9 @@ async function boot() {
   });
 
   el('sourcesQuickBtn').addEventListener('click', () => {
-    state.activeTab = 'sources';
+    state.activeTab = 'export';
     renderWorkspace();
+    el('sourcesSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   el('clearWorkspaceBtn').addEventListener('click', () => {
@@ -1424,8 +1418,8 @@ async function boot() {
     state.prepKit = null;
     state.dataProvenance.jd = {
       kind: 'user',
-      label: 'Awaiting Job Link or Pasted JD',
-      pipeline: 'Direct Workspace Input',
+      label: 'Awaiting Job Input',
+      pipeline: 'Direct Input',
       sourceUrl: '',
       verifiedAt: null,
       citations: [],
@@ -1434,7 +1428,7 @@ async function boot() {
     syncInputsFromState();
     renderPresetButtons();
     runDeterministicScoreOnly();
-    showToast('Cleared target role fields (kept your resume). Paste a LinkedIn/ATS job URL or JD to begin.', 'info');
+    showToast('Cleared job fields (kept your resume). Paste a job link or JD to start.', 'info');
   });
 
   el('runAnalyzeBtn').addEventListener('click', runFullAnalysisAndAiTailor);
@@ -1456,7 +1450,7 @@ async function boot() {
     await bridge.saveState(state);
     state.activeTab = 'export';
     renderWorkspace();
-    showToast('Saved current tailored application & source provenance to Tracker!', 'success');
+    showToast('Saved role snapshot to your tracker!', 'success');
   });
 
   el('fetchUrlBtn').addEventListener('click', handleExtractJobUrl);
@@ -1471,18 +1465,19 @@ async function boot() {
   el('resumeFileInput').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    pushResumeSnapshot();
     const text = await file.text();
     state.resumeText = text;
     state.dataProvenance.resume = {
       kind: 'user_file',
-      label: `${file.name} (${text.length} chars)`,
-      pipeline: 'Verified Local File Import',
+      label: file.name,
+      pipeline: 'Local File Upload',
       verifiedAt: new Date().toISOString(),
     };
     el('resumeInput').value = text;
     runDeterministicScoreOnly();
     await bridge.saveState(state);
-    showToast(`Imported ${file.name} (${text.length} chars).`, 'success');
+    showToast(`Uploaded ${file.name} (${text.length} chars).`, 'success');
   });
 
   let debounceTimer = null;
@@ -1493,8 +1488,8 @@ async function boot() {
         if (state.dataProvenance?.jd?.kind === 'demo') {
           state.dataProvenance.jd = {
             kind: 'user',
-            label: 'User-Provided JD Text',
-            pipeline: 'Direct Workspace Paste/Edit',
+            label: 'Your JD',
+            pipeline: 'Manual Paste',
             sourceUrl: '',
             verifiedAt: new Date().toISOString(),
             citations: [],
@@ -1505,8 +1500,8 @@ async function boot() {
       if (inputId === 'resumeInput' && state.dataProvenance?.resume?.kind === 'demo') {
         state.dataProvenance.resume = {
           kind: 'user',
-          label: 'Candidate Master Resume',
-          pipeline: 'Direct Workspace Paste/Edit',
+          label: 'Your Resume',
+          pipeline: 'Manual Paste',
           verifiedAt: new Date().toISOString(),
         };
       }
@@ -1521,10 +1516,8 @@ async function boot() {
   [
     ['tabBtnMatch', 'match'],
     ['tabBtnBullets', 'bullets'],
-    ['tabBtnIntel', 'intel'],
     ['tabBtnPrep', 'prep'],
     ['tabBtnExport', 'export'],
-    ['tabBtnSources', 'sources'],
   ].forEach(([btnId, tabKey]) => {
     el(btnId).addEventListener('click', () => {
       state.activeTab = tabKey;

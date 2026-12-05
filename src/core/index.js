@@ -8,12 +8,16 @@ export {
 
 export {
   detectSkills,
+  extractResumeSkillEvidence,
   extractDynamicKeywords,
   parseJobPosting,
   parseResume,
   auditBullets,
   analyzeMatch,
+  buildFactPreservingRewrite,
+  verifyFactPreservingRewrite,
   replaceBulletInResume,
+  applyVerifiedBulletRewrite,
 } from './analyzer.js';
 
 export {

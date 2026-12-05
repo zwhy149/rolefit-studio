@@ -4,9 +4,9 @@
   "enabled": true,
   "slug": "rolefit-engine",
   "name": "RoleFit ATS & XYZ Resume Engine",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "executa_type": "tool",
-  "description": "Deterministic ATS skill-gap scoring with line-level citations, multi-board job URL extraction (LinkedIn, Greenhouse, Lever, Ashby, Workday), Google XYZ bullet diagnostics, and parser-safe ATS export.",
+  "description": "Negation-aware ATS skill-gap scoring (0 credit for explicitly denied skills) with line-level citations, fact-preserving bullet rewrite verification, multi-board job URL extraction, and parser-safe ATS export.",
   "command": ["node", "rolefit_engine_plugin.js"],
   "runtime": {
     "requires": {

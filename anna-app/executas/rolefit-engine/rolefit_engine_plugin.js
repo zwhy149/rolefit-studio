@@ -29,9 +29,9 @@ const BROWSER_HEADERS = {
 const MANIFEST = {
   name: 'rolefit-engine',
   display_name: 'RoleFit ATS & XYZ Resume Engine',
-  version: '1.0.6',
+  version: '1.0.7',
   description:
-    'Deterministic ATS skill-gap scoring with line-level citations, multi-board job URL extraction (LinkedIn, Greenhouse, Lever, Ashby, Workday), Google XYZ bullet diagnostics, and parser-safe ATS export.',
+    'Negation-aware ATS skill-gap scoring (0 credit for explicitly denied skills) with line-level citations, fact-preserving bullet rewrite verification, multi-board job URL extraction (LinkedIn, Greenhouse, Lever, Ashby, Workday), and parser-safe ATS export.',
   author: 'zwhy149',
   homepage: 'https://github.com/zwhy149/rolefit-studio',
   icon: '💼',

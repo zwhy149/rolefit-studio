@@ -1,6 +1,7 @@
 /**
  * ATS-safe single-column Markdown, Plain-Text, and Scorecard export formatters
- * with explicit line-level evidence citations and data provenance records.
+ * with explicit line-level evidence citations, denied-skill zero-credit disclosure,
+ * and data provenance records.
  */
 
 export function exportAtsResume(resumeText, format = 'markdown') {
@@ -32,7 +33,30 @@ export function buildScorecardMarkdown(analysis, aiInsights = null) {
   const missingText = keywords.missingMustHave
     .map((s) => {
       const jdRef = formatLineRef('JD', s.jdLines);
+      if (s.explicitlyDenied) {
+        const denyRef = formatLineRef('Resume', s.deniedLines);
+        const parts = [jdRef, `explicitly denied in ${denyRef || 'resume'} — 0 credit`].filter(Boolean).join(' · ');
+        return `${s.label} (${parts})`;
+      }
       return jdRef ? `${s.label} (${jdRef})` : s.label;
+    })
+    .join(', ');
+
+  const missingPreferredText = keywords.missingPreferred
+    .map((s) => {
+      if (s.explicitlyDenied) {
+        const denyRef = formatLineRef('Resume', s.deniedLines);
+        return `${s.label} (explicitly denied in ${denyRef || 'resume'} — 0 credit)`;
+      }
+      return s.label;
+    })
+    .join(', ');
+
+  const deniedSkills = Array.isArray(keywords.deniedSkills) ? keywords.deniedSkills : [];
+  const deniedText = deniedSkills
+    .map((s) => {
+      const denyRef = formatLineRef('Resume', s.deniedLines);
+      return denyRef ? `${s.label} (${denyRef})` : s.label;
     })
     .join(', ');
 
@@ -46,7 +70,16 @@ export function buildScorecardMarkdown(analysis, aiInsights = null) {
     `## Verified Keyword Coverage (with Line Citations)`,
     `- **Matched Must-Haves (${keywords.matchedMustHave.length}):** ${matchedText || 'None'}`,
     `- **Missing Must-Haves (${keywords.missingMustHave.length}):** ${missingText || 'None — 100% covered!'}`,
-    `- **Missing Bonus Skills (${keywords.missingPreferred.length}):** ${keywords.missingPreferred.map((s) => s.label).join(', ') || 'None'}`,
+    `- **Missing Bonus Skills (${keywords.missingPreferred.length}):** ${missingPreferredText || 'None'}`,
+  ];
+
+  if (deniedSkills.length > 0) {
+    lines.push(
+      `- **Explicitly Denied in Resume — 0 Match Credit (${deniedSkills.length}):** ${deniedText}`,
+    );
+  }
+
+  lines.push(
     ``,
     `## Priority Action Plan`,
     ...topPriorities.map((p, idx) => `${idx + 1}. **[${p.severity.toUpperCase()}] ${p.title}** — ${p.detail}`),
@@ -56,7 +89,7 @@ export function buildScorecardMarkdown(analysis, aiInsights = null) {
       (b) =>
         `- \`[Resume L${b.lineNumber} · ${b.score}/100]\` ${b.text}${b.issues.length ? `\n  - *Fix:* ${b.issues[0]}` : ''}`,
     ),
-  ];
+  );
 
   if (aiInsights?.executiveSummary) {
     lines.push(``, `## AI Hiring-Bar Verdict`, aiInsights.executiveSummary);
@@ -80,7 +113,7 @@ export function buildScorecardMarkdown(analysis, aiInsights = null) {
     `## Data Sources, Provenance & Methodology`,
     `- **Job Posting Provenance:** ${aiInsights?.jdProvenanceLabel || 'Direct user input / preset sample'}`,
     `- **Candidate Resume Provenance:** ${aiInsights?.resumeProvenanceLabel || 'Candidate master resume (local / Anna Storage)'}`,
-    `- **Scoring Engine:** Deterministic RoleFit Engine v${methodology?.engineVersion || '1.0.6'} (open-source taxonomy + Google XYZ rubric; unverified metrics remain bracketed \`[X%]\` placeholders).`,
+    `- **Scoring Engine:** Deterministic RoleFit Engine v${methodology?.engineVersion || '1.0.7'} (negation-aware matching gives 0 credit to explicitly denied skills; fact-preserving bullet rewrites never fabricate work experience).`,
   );
 
   return `${lines.join('\n')}\n`;

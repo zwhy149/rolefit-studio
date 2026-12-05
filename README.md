@@ -25,20 +25,17 @@
 1. **Resilient LinkedIn & Multi-Board Job Link Extraction (`extract_job_posting` + `anna.web.*`)**
    - Extracts structured job title, company, location, and clean Markdown JDs from **LinkedIn** (`/jobs/view/...`, `/jobs/collections/?currentJobId=...`, `/jobs/search/?currentJobId=...`, `/jobs/search`), **Greenhouse**, **Lever**, **Ashby**, **Workday**, and company career pages using a 3-tier waterfall (Cloud Executa public guest/JSON-LD APIs → `anna.web.fetch` → `anna.web.search` grounded fallback) with automatic login-wall rejection and canonical source receipts.
 
-2. **Line-Cited Weighted ATS Match Score (`0–100`)**
-   - **Hard Skills & Tech Stack (`45%`)**: Open 65+ canonical skill taxonomy (`src/core/taxonomy.js`) with boundary-safe alias normalization (`k8s` ↔ `Kubernetes`, `postgres` ↔ `PostgreSQL`, `nextjs` ↔ `Next.js`, `PLG`, `RAG`, `CI/CD`, etc.), displaying exact `Resume L# ↔ JD L#` line citations on every matched or missing skill.
+2. **Negation-Aware, Line-Cited Weighted ATS Match Score (`0–100`)**
+   - **Hard Skills & Tech Stack (`45%`)**: Open 65+ canonical skill taxonomy (`src/core/taxonomy.js`) with boundary-safe alias normalization and **clause-level negation parsing** so skills explicitly denied in your resume (e.g., *"no experience with Kubernetes or Terraform"*) receive strictly **0 match credit** in both the UI and exported scorecard.
    - **Must-Have vs. Nice-to-Have Separation (`25%`)**: Segments JD sections so core requirements carry `2.2×` weight over bonus differentiators.
    - **Google XYZ Bullet Quantification (`20%`)**: Audits every experience bullet against Laszlo Bock's published Google XYZ standard (*Accomplished [X] as measured by [Y], by doing [Z]*).
    - **ATS Structural & Seniority Readiness (`10%`)**: Checks parser-safe headings (`Summary`, `Experience`, `Skills`, `Education`), contact completeness, and years-of-experience alignment.
 
-3. **Hallucination-Free AI Bullet Diffs (`anna.llm.complete`)**
-   - Proposes side-by-side bullet upgrades anchored to exact `Resume L#` lines. Whenever a metric is missing from your draft, RoleFit inserts explicit `[X%]` or `[N users]` verification slots rather than inventing numbers.
+3. **Strictly Fact-Preserving Bullet Polish (`verifyFactPreservingRewrite` + Undo & 1-Click Copy)**
+   - Every AI or deterministic rewrite suggestion passes a 6-check deterministic fact-preservation verifier before display and before Apply — tightening passive wording without ever injecting missing/denied skills, fabricated numbers, leadership overstatements, or work experience absent from your source resume. Includes **1-click Undo** and **1-click Copy Resume**.
 
-4. **Cited Live Company Intelligence (`anna.web.search`)**
-   - Researches recent product launches, engineering/product culture, and reverse-interview questions with inline `[1]`, `[2]` markers linked to clickable domain/URL citation cards (and explicitly badges JD-only inference when offline).
-
-5. **Data Sources, Citations & Verification (`Sources & Info` Tab)**
-   - Built-in **Sources & Info** audit view and live input provenance badges clearly distinguish synthetic demo benchmarks from verified URL extractions and private user resumes, logging every external citation URL, extraction method, and UTC verification timestamp.
+4. **Simple 4-Tab Beginner-Friendly Workspace (`1. Match → 2. Polish → 3. Company & Prep → 4. Export & Sources`)**
+   - Combines cited live company research (`anna.web.search` `[1]`, `[2]` links) with outreach notes & interview anchors in one prep tab, and places export, saved applications, and transparent Data Sources & Verification in tab 4.
 
 ## Data Sources & Verification Summary
 
